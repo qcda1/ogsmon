@@ -1,0 +1,9 @@
+# Secrets (mots de passe Wi-Fi, clé du SmartShunt) : ne jamais publier
+secrets.yaml
+# Fichiers de compilation ESPHome
+.esphome/
+# macOS
+.DS_Store
+# Python
+__pycache__/
+*.pyc
