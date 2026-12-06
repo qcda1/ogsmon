@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14171c">
+<title>Énergie du chalet</title>
+<style>
+:root{--bg:#14171c;--card:#1d2128;--line:#2b313b;--txt:#e8eaed;--dim:#9aa3ae;--accent:#f5b400;--ok:#3fb950;--bad:#f85149;--blue:#58a6ff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 24px max(12px,env(safe-area-inset-left))}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 2px 12px}
+h1{font-size:20px;margin:0;font-weight:600}
+#stamp{font-size:13px;color:var(--dim);white-space:nowrap}
+#stamp.stale{color:var(--bad)}
+main{display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:700px){main{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.hero{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:700px){.hero{grid-template-columns:2fr 1fr 1fr}.hero .tile.big{grid-column:auto;grid-row:span 2;display:flex;flex-direction:column;justify-content:center}}
+.tile{background:#232831;border-radius:12px;padding:10px 12px;cursor:default;min-width:0}
+.tile.h{cursor:pointer}
+.tile.h:active,.row.h:active{opacity:.7}
+.tile .l{font-size:13px;color:var(--dim)}
+.tile .v{font-size:30px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:15px;font-weight:500;color:var(--dim);margin-left:3px}
+.tile.big{grid-column:span 2}
+.tile.big .v{font-size:44px}
+.bar{height:10px;border-radius:5px;background:#2f3540;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .6s}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .l{color:var(--dim);flex:0 0 auto}
+.row .v{text-align:right;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.row.h{cursor:pointer}
+.row.h .l::after,.tile.h .l::after{content:" ›";color:var(--blue)}
+.reason{font-size:13px;color:var(--dim);padding:2px 0 0;text-align:right}
+.pill{font-size:12px;padding:2px 8px;border-radius:10px;background:#2f3540;color:var(--dim);text-transform:none;letter-spacing:0}
+.pill.ok{background:rgba(63,185,80,.15);color:var(--ok)}
+.pill.bad{background:rgba(248,81,73,.15);color:var(--bad)}
+#chartcard select{background:#232831;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:14px;text-transform:none;letter-spacing:0}
+#chart{width:100%;height:200px;display:block}
+@media (orientation:landscape) and (max-height:500px){#chart{height:170px}}
+#chartinfo{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:6px}
+footer{margin-top:16px;text-align:center;font-size:14px}
+footer a{color:var(--blue);text-decoration:none}
+</style>
+</head>
+<body>
+<header><h1>Énergie du chalet</h1><span id="stamp">…</span></header>
+<main>
+  <section class="card wide">
+    <h2>Ensemble</h2>
+    <div class="hero">
+      <div class="tile big h" data-h="soc"><div class="l">État de charge batterie</div>
+        <div class="v"><span data-k="soc">–</span><small>%</small></div><div class="bar"><i id="socbar"></i></div></div>
+      <div class="tile h" data-h="ptot"><div class="l">Solaire</div><div class="v"><span data-k="ptot">–</span><small>W</small></div></div>
+      <div class="tile"><div class="l">Aujourd'hui</div><div class="v"><span data-k="etot" data-d="1">–</span><small>kWh</small></div></div>
+      <div class="tile h" data-h="ibat"><div class="l">Courant batterie</div><div class="v"><span data-k="ibat" data-d="1">–</span><small>A</small></div></div>
+      <div class="tile"><div class="l">Restant</div><div class="v"><span data-k="ah">–</span><small>Ah</small></div></div>
+    </div>
+  </section>
+
+  <section class="card wide" id="chartcard">
+    <h2><span>12 dernières heures</span>
+      <select id="series">
+        <option value="ptot">Puissance solaire (W)</option>
+        <option value="soc">État de charge (%)</option>
+        <option value="ibat">Courant batterie (A)</option>
+        <option value="vbat">Tension batterie (V)</option>
+        <option value="c1_p">CLASSIC1 puissance (W)</option>
+        <option value="c2_p">CLASSIC2 puissance (W)</option>
+      </select></h2>
+    <svg id="chart" preserveAspectRatio="none"></svg>
+    <div id="chartinfo"><span id="cmin"></span><span id="cmax"></span></div>
+  </section>
+
+  <section class="card" data-c="c1">
+    <h2><span>CLASSIC1</span><span class="pill" id="c1_ok">…</span></h2>
+    <div class="row"><span class="l">État</span><span class="v" data-t="c1_state">–</span></div>
+    <div class="reason" data-t="c1_rest"></div>
+    <div class="row h" data-h="c1_p"><span class="l">Puissance</span><span class="v"><span data-k="c1_p">–</span> W</span></div>
+    <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c1_vpv" data-d="1">–</span> V</span></div>
+    <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c1_i" data-d="1">–</span> A</span></div>
+    <div class="row h" data-h="vbat"><span class="l">Tension batterie</span><span class="v"><span data-k="vbat" data-d="1">–</span> V</span></div>
+    <div class="row"><span class="l">Aujourd'hui</span><span class="v"><span data-k="c1_e" data-d="1">–</span> kWh</span></div>
+    <div class="row"><span class="l">Température</span><span class="v"><span data-k="c1_t" data-d="1">–</span> °C</span></div>
+  </section>
+
+  <section class="card" data-c="c2">
+    <h2><span>CLASSIC2</span><span class="pill" id="c2_ok">…</span></h2>
+    <div class="row"><span class="l">État</span><span class="v" data-t="c2_state">–</span></div>
+    <div class="reason" data-t="c2_rest"></div>
+    <div class="row h" data-h="c2_p"><span class="l">Puissance</span><span class="v"><span data-k="c2_p">–</span> W</span></div>
+    <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c2_vpv" data-d="1">–</span> V</span></div>
+    <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c2_i" data-d="1">–</span> A</span></div>
+    <div class="row"><span class="l">Aujourd'hui</span><span class="v"><span data-k="c2_e" data-d="1">–</span> kWh</span></div>
+    <div class="row"><span class="l">Température</span><span class="v"><span data-k="c2_t" data-d="1">–</span> °C</span></div>
+  </section>
+</main>
+<footer><a href="/?diag">Diagnostic et journal ›</a></footer>
+
+<script>
+(function(){
+var $=function(s){return document.querySelectorAll(s)};
+var last=0, hist=null;
+
+function fmt(v,d){ if(v===null||v===undefined) return "–"; return Number(v).toFixed(d||0).replace(".",","); }
+
+function load(){
+  fetch("/data.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    last=Date.now();
+    $("[data-k]").forEach(function(e){ var k=e.getAttribute("data-k"); if(k in j.v) e.textContent=fmt(j.v[k],+e.getAttribute("data-d")||0); });
+    $("[data-t]").forEach(function(e){ var k=e.getAttribute("data-t"); if(k in j.t) e.textContent=j.t[k]||(e.classList.contains("reason")?"":"–"); });
+    ["c1","c2"].forEach(function(c){ var p=document.getElementById(c+"_ok"); var ok=j.b[c+"_ok"];
+      p.textContent=ok?"En ligne":"Hors ligne"; p.className="pill "+(ok?"ok":"bad"); });
+    var s=j.v.soc, bar=document.getElementById("socbar");
+    bar.style.width=(s===null?0:Math.max(0,Math.min(100,s)))+"%";
+    bar.style.background=s===null?"#2f3540":(s<25?"var(--bad)":s<50?"var(--accent)":"var(--ok)");
+    tick();
+  }).catch(function(){});
+}
+
+function tick(){
+  var st=document.getElementById("stamp");
+  if(!last){st.textContent="connexion…";return;}
+  var a=Math.round((Date.now()-last)/1000);
+  st.textContent=a<15?"à jour":"il y a "+a+" s"; st.className=a<30?"":"stale";
+}
+
+function loadHist(){
+  fetch("/history.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    j.fetched=Date.now(); hist=j; draw();
+  }).catch(function(){});
+}
+
+function hhmm(t){ var d=new Date(t); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+
+function draw(){
+  var svg=document.getElementById("chart"), key=document.getElementById("series").value;
+  var W=svg.clientWidth||300, H=svg.clientHeight||200, padL=44, padB=20, padT=8, padR=6;
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  var NS="http://www.w3.org/2000/svg", out="";
+  var data=hist&&hist.series[key]||[];
+  var n=data.length, step=hist?hist.interval*1000:300000;
+  var vals=data.filter(function(v){return v!==null});
+  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">Pas encore de données (un point aux 5 min)</text>';
+    document.getElementById("cmin").textContent=""; document.getElementById("cmax").textContent=""; return; }
+  var lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
+  if(key==="soc"){lo=0;hi=100;} else if(key==="ptot"||key==="c1_p"||key==="c2_p"){lo=0;hi=Math.max(hi,100);}
+  if(hi-lo<1e-6){hi+=1;lo-=1;}
+  var span=12*3600*1000, now=hist.fetched, tEnd=now-hist.age*1000;
+  function X(t){return padL+(W-padL-padR)*(1-(now-t)/span);}
+  function Y(v){return padT+(H-padT-padB)*(1-(v-lo)/(hi-lo));}
+  // grille
+  for(var g=0;g<=4;g++){ var v=lo+(hi-lo)*g/4, y=Y(v);
+    out+='<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+y+'" y2="'+y+'" stroke="#2b313b"/>';
+    out+='<text x="'+(padL-6)+'" y="'+(y+4)+'" fill="#9aa3ae" font-size="11" text-anchor="end">'+fmt(v,(hi-lo)<10?1:0)+'</text>'; }
+  for(var h=12;h>=0;h-=3){ var t=now-h*3600000, x=X(t);
+    out+='<text x="'+x+'" y="'+(H-4)+'" fill="#9aa3ae" font-size="11" text-anchor="'+(h===0?'end':h===12?'start':'middle')+'">'+hhmm(t)+'</text>'; }
+  // courbe (trous si valeur manquante)
+  var path="", area="", pen=false, first=null, prevX=null;
+  for(var i=0;i<n;i++){ var t2=tEnd-(n-1-i)*step - step/2; if(now-t2>span) continue;
+    var v2=data[i]; if(v2===null){ if(pen&&first!==null){area+="L"+prevX+","+Y(Math.max(lo,0))+"L"+first+","+Y(Math.max(lo,0))+"Z";} pen=false; continue; }
+    var x2=X(t2).toFixed(1), y2=Y(v2).toFixed(1);
+    path+=(pen?"L":"M")+x2+","+y2; area+=(pen?"L":"M")+x2+","+y2; if(!pen) first=x2; pen=true; prevX=x2; }
+  if(pen&&first!==null){area+="L"+prevX+","+Y(Math.max(lo,0))+"L"+first+","+Y(Math.max(lo,0))+"Z";}
+  out+='<path d="'+area+'" fill="rgba(245,180,0,.15)"/><path d="'+path+'" fill="none" stroke="#f5b400" stroke-width="2" stroke-linejoin="round"/>';
+  svg.innerHTML=out;
+  var d=(hi-lo)<10?1:0;
+  document.getElementById("cmin").textContent="Min "+fmt(Math.min.apply(null,vals),d);
+  document.getElementById("cmax").textContent="Max "+fmt(Math.max.apply(null,vals),d);
+}
+
+$("[data-h]").forEach(function(e){ e.addEventListener("click",function(){
+  document.getElementById("series").value=e.getAttribute("data-h"); draw();
+  document.getElementById("chartcard").scrollIntoView({behavior:"smooth",block:"center"}); }); });
+document.getElementById("series").addEventListener("change",draw);
+window.addEventListener("resize",draw);
+document.addEventListener("visibilitychange",function(){ if(!document.hidden){load();loadHist();} });
+
+load(); loadHist();
+setInterval(load,5000); setInterval(loadHist,60000); setInterval(tick,1000);
+})();
+</script>
+</body>
+</html>

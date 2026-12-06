@@ -1,0 +1,38 @@
+esphome:
+  name: host-test
+host:
+external_components:
+  - source: {type: local, path: ../components}
+logger:
+  level: VERBOSE
+midnite_classic:
+  - id: classic1
+    host: 127.0.0.1
+    port: 5020
+    update_interval: 3s
+sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    soc: {name: SOC}
+    power: {name: Puissance}
+    battery_voltage: {name: Vbat}
+    pv_voltage: {name: Vpv}
+    battery_current: {name: Ibat}
+    energy_today: {name: Today}
+    total_energy: {name: Total}
+    battery_temperature: {name: Tbat}
+    fet_temperature: {name: Tfet}
+    whizbang_current: {name: IWB}
+    remaining_amp_hours: {name: AhRest}
+    total_amp_hours: {name: AhTot}
+    shunt_temperature: {name: Tshunt}
+text_sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    charge_stage: {name: Etat}
+    rest_reason: {name: Repos}
+    name: {name: Nom}
+binary_sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    online: {name: Joignable}

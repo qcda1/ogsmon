@@ -1,0 +1,66 @@
+#pragma once
+
+#include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#include "esphome/components/web_server_base/web_server_base.h"
+#include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
+
+#include <string>
+#include <vector>
+
+namespace esphome::chalet_page {
+
+extern const uint8_t PAGE_GZ[];
+extern const size_t PAGE_GZ_SIZE;
+
+// Historique circulaire d'une valeur : un point par intervalle, moyenne des lectures.
+struct History {
+  std::vector<float> points;  // taille fixe, circulaire
+  size_t head{0};             // prochaine case à écrire
+  size_t count{0};
+  double sum{0};
+  uint32_t samples{0};
+};
+
+struct SensorEntry {
+  const char *key;
+  sensor::Sensor *sensor;
+  History *history;  // nullptr sans historique
+};
+
+class ChaletPage : public Component, public AsyncWebHandler {
+ public:
+  explicit ChaletPage(web_server_base::WebServerBase *base) : base_(base) {}
+  void set_history(uint32_t interval_ms, size_t size) {
+    this->interval_ms_ = interval_ms;
+    this->size_ = size;
+  }
+  void add_sensor(const char *key, sensor::Sensor *s, bool history);
+  void add_text_sensor(const char *key, text_sensor::TextSensor *s) { this->texts_.push_back({key, s}); }
+  void add_binary_sensor(const char *key, binary_sensor::BinarySensor *s) { this->binaries_.push_back({key, s}); }
+
+  void setup() override;
+  void dump_config() override;
+  // Avant web_server (WIFI - 1) : notre "/" doit passer avant le sien.
+  float get_setup_priority() const override { return setup_priority::WIFI; }
+
+  bool canHandle(AsyncWebServerRequest *request) const override;
+  void handleRequest(AsyncWebServerRequest *request) override;
+
+ protected:
+  void push_history_();
+  void send_data_(AsyncWebServerRequest *request);
+  void send_history_(AsyncWebServerRequest *request);
+
+  web_server_base::WebServerBase *base_;
+  uint32_t interval_ms_{300000};
+  size_t size_{144};
+  uint32_t last_push_ms_{0};
+  std::vector<SensorEntry> sensors_;
+  std::vector<std::pair<const char *, text_sensor::TextSensor *>> texts_;
+  std::vector<std::pair<const char *, binary_sensor::BinarySensor *>> binaries_;
+};
+
+}  // namespace esphome::chalet_page

@@ -1,0 +1,232 @@
+# Surveillance du système électrique du chalet — étape 1 : MidNite Classic 150
+# Carte : ESP-WROOM-32 (esp32dev). Page web locale : http://chalet-energie.local
+# (diagnostic et journal : http://chalet-energie.local/diag, qui mène à /?diag)
+#
+# Wi-Fi : se connecte au routeur du chalet. Si la connexion échoue (ou n'est pas
+# configurée), l'appareil ouvre son propre réseau « Chalet-Energie » ; s'y
+# connecter avec un téléphone affiche une page pour choisir le Wi-Fi.
+
+substitutions:
+  classic1_ip: 192.168.20.10   # Classic primaire, avec le WhizBang Jr (SOC)
+  classic2_ip: 192.168.20.12
+
+esphome:
+  name: chalet-energie
+  friendly_name: Énergie du chalet
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: Chalet-Energie
+    password: !secret ap_password
+
+captive_portal:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+web_server:
+  id: ws
+  port: 80
+  version: 3
+  local: true          # aucun fichier tiré d'Internet
+  js_include: diag.js  # lien « Accueil » sur la page de diagnostic
+  sorting_groups:
+    - id: grp_total
+      name: Ensemble
+      sorting_weight: 10
+    - id: grp_c1
+      name: CLASSIC1
+      sorting_weight: 20
+    - id: grp_c2
+      name: CLASSIC2
+      sorting_weight: 30
+    - id: grp_diag
+      name: Diagnostic
+      sorting_weight: 100
+
+# Page d'accueil simplifiée (/) avec historique de 12 h gardé dans l'ESP32.
+# La page standard d'ESPHome, avec le journal, est à /?diag (ou /diag).
+chalet_page:
+  history:
+    interval: 5min
+    size: 144          # 144 × 5 min = 12 h (perdu au redémarrage)
+  sensors:
+    - {key: soc,    sensor: soc,      history: true}
+    - {key: ptot,   sensor: ptot,     history: true}
+    - {key: etot,   sensor: etot}
+    - {key: ibat,   sensor: ibat,     history: true}
+    - {key: ah,     sensor: ah}
+    - {key: vbat,   sensor: c1_vbat,  history: true}
+    - {key: c1_p,   sensor: c1_power, history: true}
+    - {key: c1_vpv, sensor: c1_vpv}
+    - {key: c1_i,   sensor: c1_i}
+    - {key: c1_e,   sensor: c1_today}
+    - {key: c1_t,   sensor: c1_t}
+    - {key: c2_p,   sensor: c2_power, history: true}
+    - {key: c2_vpv, sensor: c2_vpv}
+    - {key: c2_i,   sensor: c2_i}
+    - {key: c2_e,   sensor: c2_today}
+    - {key: c2_t,   sensor: c2_t}
+  text_sensors:
+    - {key: c1_state, sensor: c1_state}
+    - {key: c1_rest,  sensor: c1_rest}
+    - {key: c2_state, sensor: c2_state}
+    - {key: c2_rest,  sensor: c2_rest}
+  binary_sensors:
+    - {key: c1_ok, sensor: c1_ok}
+    - {key: c2_ok, sensor: c2_ok}
+
+midnite_classic:
+  - id: classic1
+    host: ${classic1_ip}
+    update_interval: 10s
+  - id: classic2
+    host: ${classic2_ip}
+    update_interval: 10s
+
+sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    soc:
+      name: État de charge batterie
+      id: soc
+      web_server: {sorting_group_id: grp_total, sorting_weight: 1}
+    whizbang_current:
+      name: Courant batterie (shunt)
+      id: ibat
+      web_server: {sorting_group_id: grp_total, sorting_weight: 4}
+    remaining_amp_hours:
+      name: Ah restants
+      id: ah
+      web_server: {sorting_group_id: grp_total, sorting_weight: 5}
+    battery_voltage:
+      name: CLASSIC1 tension batterie
+      id: c1_vbat
+      web_server: {sorting_group_id: grp_c1}
+    power:
+      name: CLASSIC1 puissance
+      id: c1_power
+      web_server: {sorting_group_id: grp_c1, sorting_weight: 1}
+    pv_voltage:
+      name: CLASSIC1 tension PV
+      id: c1_vpv
+      web_server: {sorting_group_id: grp_c1}
+    battery_current:
+      name: CLASSIC1 courant de charge
+      id: c1_i
+      web_server: {sorting_group_id: grp_c1}
+    energy_today:
+      name: CLASSIC1 énergie aujourd'hui
+      id: c1_today
+      web_server: {sorting_group_id: grp_c1}
+    fet_temperature:
+      name: CLASSIC1 température FET
+      id: c1_t
+      web_server: {sorting_group_id: grp_c1}
+
+  - platform: midnite_classic
+    midnite_classic_id: classic2
+    power:
+      name: CLASSIC2 puissance
+      id: c2_power
+      web_server: {sorting_group_id: grp_c2, sorting_weight: 1}
+    pv_voltage:
+      name: CLASSIC2 tension PV
+      id: c2_vpv
+      web_server: {sorting_group_id: grp_c2}
+    battery_current:
+      name: CLASSIC2 courant de charge
+      id: c2_i
+      web_server: {sorting_group_id: grp_c2}
+    energy_today:
+      name: CLASSIC2 énergie aujourd'hui
+      id: c2_today
+      web_server: {sorting_group_id: grp_c2}
+    fet_temperature:
+      name: CLASSIC2 température FET
+      id: c2_t
+      web_server: {sorting_group_id: grp_c2}
+
+  - platform: template
+    name: Puissance solaire totale
+    id: ptot
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      float a = id(c1_power).state, b = id(c2_power).state;
+      if (std::isnan(a) && std::isnan(b)) return NAN;
+      return (std::isnan(a) ? 0 : a) + (std::isnan(b) ? 0 : b);
+    web_server: {sorting_group_id: grp_total, sorting_weight: 2}
+
+  - platform: template
+    name: Énergie solaire aujourd'hui
+    id: etot
+    unit_of_measurement: kWh
+    device_class: energy
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float a = id(c1_today).state, b = id(c2_today).state;
+      if (std::isnan(a) && std::isnan(b)) return NAN;
+      return (std::isnan(a) ? 0 : a) + (std::isnan(b) ? 0 : b);
+    web_server: {sorting_group_id: grp_total, sorting_weight: 3}
+
+  - platform: wifi_signal
+    name: Signal Wi-Fi
+    update_interval: 60s
+    entity_category: diagnostic
+    web_server: {sorting_group_id: grp_diag}
+
+text_sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    charge_stage:
+      name: CLASSIC1 état
+      id: c1_state
+      web_server: {sorting_group_id: grp_c1, sorting_weight: 0}
+    rest_reason:
+      name: CLASSIC1 raison du repos
+      id: c1_rest
+      web_server: {sorting_group_id: grp_c1, sorting_weight: 2}
+  - platform: midnite_classic
+    midnite_classic_id: classic2
+    charge_stage:
+      name: CLASSIC2 état
+      id: c2_state
+      web_server: {sorting_group_id: grp_c2, sorting_weight: 0}
+    rest_reason:
+      name: CLASSIC2 raison du repos
+      id: c2_rest
+      web_server: {sorting_group_id: grp_c2, sorting_weight: 2}
+
+binary_sensor:
+  - platform: midnite_classic
+    midnite_classic_id: classic1
+    online:
+      name: CLASSIC1 joignable
+      id: c1_ok
+      web_server: {sorting_group_id: grp_diag}
+  - platform: midnite_classic
+    midnite_classic_id: classic2
+    online:
+      name: CLASSIC2 joignable
+      id: c2_ok
+      web_server: {sorting_group_id: grp_diag}
