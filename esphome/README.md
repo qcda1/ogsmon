@@ -1,4 +1,4 @@
-# ESP32 Chalet — étape 1 : MidNite Classic
+# ESP32 Chalet — MidNite Classic et SmartShunt
 
 Firmware ESPHome pour un ESP-WROOM-32 qui lit les deux MidNite Classic 150 par
 Modbus TCP et affiche l'état sur une page web locale, sans Internet.
@@ -21,6 +21,18 @@ Composant `components/chalet_page/` ; la page elle-même est `page.html`.
   totale, énergie du jour, courant batterie au shunt, Ah restants.
 - **CLASSIC1 / CLASSIC2 :** état (Repos, Charge, Absorption, Entretien…), puissance,
   tension PV, courant de charge, énergie du jour, température, raison du repos.
+
+## SmartShunt (étape 2)
+
+Lu en Bluetooth (« instant readout ») avec le composant
+[esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble), version figée.
+Le SmartShunt est branché entre les Classic et les charges : il mesure seulement la
+consommation. La page affiche Consommation (W, positif = consommation), le courant et
+la tension. Sans annonce reçue depuis 2 minutes, les valeurs passent à « inconnu ».
+
+Dans VictronConnect : SmartShunt › ⚙ › Informations sur le produit › Instant readout
+via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mettre dans
+`secrets.yaml` (`smartshunt_mac`, `smartshunt_key`).
 
 ## Installer
 
