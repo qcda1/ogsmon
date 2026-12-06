@@ -11,7 +11,7 @@ Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 - **`/diag` (ou `/?diag`) :** la page standard d'ESPHome, avec le diagnostic et le journal,
   et un lien « Accueil » (ajouté par `diag.js`).
 
-L'historique (un point aux 5 minutes, moyenne des lectures, 144 points = 12 h) est
+L'historique (un point par minute, moyenne des lectures, 720 points = 12 h) est
 gardé en mémoire dans l'ESP32 : il repart à zéro quand l'appareil redémarre.
 Composant `components/chalet_page/` ; la page elle-même est `page.html`.
 

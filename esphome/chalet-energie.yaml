@@ -39,6 +39,9 @@ wifi:
 
 captive_portal:
 
+debug:
+  update_interval: 60s
+
 ota:
   - platform: esphome
     password: !secret ota_password
@@ -70,8 +73,8 @@ web_server:
 # La page standard d'ESPHome, avec le journal, est à /?diag (ou /diag).
 chalet_page:
   history:
-    interval: 5min
-    size: 144          # 144 × 5 min = 12 h (perdu au redémarrage)
+    interval: 1min
+    size: 720          # 720 × 1 min = 12 h, environ 10 ko de mémoire (perdu au redémarrage)
   sensors:
     - {key: soc,    sensor: soc,      history: true}
     - {key: ptot,   sensor: ptot,     history: true}
@@ -244,6 +247,16 @@ sensor:
       if (std::isnan(a) && std::isnan(b)) return NAN;
       return (std::isnan(a) ? 0 : a) + (std::isnan(b) ? 0 : b);
     web_server: {sorting_group_id: grp_total, sorting_weight: 3}
+
+  - platform: debug
+    free:
+      name: Mémoire libre
+      entity_category: diagnostic
+      web_server: {sorting_group_id: grp_diag}
+    block:
+      name: Plus grand bloc libre
+      entity_category: diagnostic
+      web_server: {sorting_group_id: grp_diag}
 
   - platform: wifi_signal
     name: Signal Wi-Fi

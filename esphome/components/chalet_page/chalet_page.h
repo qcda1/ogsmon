@@ -7,6 +7,7 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -16,8 +17,12 @@ extern const uint8_t PAGE_GZ[];
 extern const size_t PAGE_GZ_SIZE;
 
 // Historique circulaire d'une valeur : un point par intervalle, moyenne des lectures.
+// Stocké en entiers 16 bits (valeur × scale) pour ménager la mémoire :
+// 720 points × 2 octets = 1,4 ko par courbe.
+static constexpr int16_t HISTORY_NONE = INT16_MIN;
 struct History {
-  std::vector<float> points;  // taille fixe, circulaire
+  std::vector<int16_t> points;  // taille fixe, circulaire
+  float scale{1};
   size_t head{0};             // prochaine case à écrire
   size_t count{0};
   double sum{0};

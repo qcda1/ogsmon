@@ -38,8 +38,8 @@ CONFIG_SCHEMA = cv.Schema(
         ),
         cv.Optional(CONF_HISTORY, default={}): cv.Schema(
             {
-                cv.Optional(CONF_INTERVAL, default="5min"): cv.positive_time_period_milliseconds,
-                cv.Optional(CONF_SIZE, default=144): cv.int_range(min=2, max=1000),
+                cv.Optional(CONF_INTERVAL, default="1min"): cv.positive_time_period_milliseconds,
+                cv.Optional(CONF_SIZE, default=720): cv.int_range(min=2, max=2000),
             }
         ),
         cv.Optional(CONF_SENSORS, default=[]): cv.ensure_list(

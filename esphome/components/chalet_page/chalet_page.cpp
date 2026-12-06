@@ -7,6 +7,7 @@
 #include "esphome/components/captive_portal/captive_portal.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -19,7 +20,9 @@ void ChaletPage::add_sensor(const char *key, sensor::Sensor *s, bool history) {
   History *h = nullptr;
   if (history) {
     h = new History();  // NOLINT(cppcoreguidelines-owning-memory)
-    h->points.assign(this->size_, NAN);
+    h->points.assign(this->size_, HISTORY_NONE);
+    int dec = s->get_accuracy_decimals();
+    h->scale = dec >= 1 ? 10.0f : 1.0f;  // une décimale au plus, pour rester dans ±32767
     s->add_on_state_callback([h](float v) {
       if (!std::isnan(v)) {
         h->sum += v;
@@ -48,7 +51,12 @@ void ChaletPage::push_history_() {
     if (h == nullptr)
       continue;
     // Moyenne des lectures de l'intervalle; aucune lecture -> trou dans la courbe.
-    h->points[h->head] = h->samples ? static_cast<float>(h->sum / h->samples) : NAN;
+    int16_t p = HISTORY_NONE;
+    if (h->samples) {
+      double v = std::round(h->sum / h->samples * h->scale);
+      p = static_cast<int16_t>(std::max(-32767.0, std::min(32767.0, v)));
+    }
+    h->points[h->head] = p;
     h->head = (h->head + 1) % h->points.size();
     if (h->count < h->points.size())
       h->count++;
@@ -163,35 +171,45 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
 }
 
 void ChaletPage::send_history_(AsyncWebServerRequest *request) {
-  std::string out;
-  out.reserve(256 + this->size_ * 8 * this->sensors_.size());
-  char head[96];
-  snprintf(head, sizeof(head), "{\"interval\":%u,\"age\":%u,\"series\":{", (unsigned) (this->interval_ms_ / 1000),
-           (unsigned) ((millis() - this->last_push_ms_) / 1000));
-  out += head;
-  bool first = true;
+  // Une seule courbe par requête (?k=cle) : la réponse reste petite (~5 ko pour 720 points).
+  std::string key;
+  auto *param = request->getParam("k");
+  if (param != nullptr)
+    key = param->value();
+  const SensorEntry *entry = nullptr;
   for (auto &e : this->sensors_) {
-    History *h = e.history;
-    if (h == nullptr)
-      continue;
-    if (!first)
-      out += ',';
-    first = false;
-    out += '"';
-    out += e.key;
-    out += "\":[";
-    // Du plus ancien au plus récent.
-    size_t n = h->points.size();
-    size_t start = (h->head + n - h->count) % n;
-    int dec = e.sensor->get_accuracy_decimals();
-    for (size_t i = 0; i < h->count; i++) {
-      if (i)
-        out += ',';
-      append_number(out, h->points[(start + i) % n], dec < 0 ? 1 : dec + 1);
+    if (e.history != nullptr && (key.empty() || key == e.key)) {
+      entry = &e;
+      break;
     }
-    out += ']';
   }
-  out += "}}";
+  if (entry == nullptr) {
+    request->send(404);
+    return;
+  }
+  const History *h = entry->history;
+  std::string out;
+  out.reserve(96 + h->count * 7);
+  char head[128];
+  snprintf(head, sizeof(head), "{\"key\":\"%s\",\"interval\":%u,\"age\":%u,\"scale\":%g,\"data\":[", entry->key,
+           (unsigned) (this->interval_ms_ / 1000), (unsigned) ((millis() - this->last_push_ms_) / 1000), h->scale);
+  out += head;
+  // Du plus ancien au plus récent, valeurs entières (diviser par scale).
+  size_t n = h->points.size();
+  size_t start = (h->head + n - h->count) % n;
+  char num[8];
+  for (size_t i = 0; i < h->count; i++) {
+    if (i)
+      out += ',';
+    int16_t p = h->points[(start + i) % n];
+    if (p == HISTORY_NONE) {
+      out += "null";
+    } else {
+      snprintf(num, sizeof(num), "%d", p);
+      out += num;
+    }
+  }
+  out += "]}";
   request->send(200, "application/json", out.c_str());
 }
 

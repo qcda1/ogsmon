@@ -144,8 +144,10 @@ function tick(){
 }
 
 function loadHist(){
-  fetch("/history.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    j.fetched=Date.now(); hist=j; draw();
+  var key=document.getElementById("series").value;
+  fetch("/history.json?k="+key,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(j.key!==document.getElementById("series").value) return;
+    j.fetched=Date.now(); j.data=j.data.map(function(v){return v===null?null:v/j.scale}); hist=j; draw();
   }).catch(function(){});
 }
 
@@ -156,10 +158,10 @@ function draw(){
   var W=svg.clientWidth||300, H=svg.clientHeight||200, padL=44, padB=20, padT=8, padR=6;
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
   var NS="http://www.w3.org/2000/svg", out="";
-  var data=hist&&hist.series[key]||[];
+  var data=hist&&hist.key===key?hist.data:[];
   var n=data.length, step=hist?hist.interval*1000:300000;
   var vals=data.filter(function(v){return v!==null});
-  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">Pas encore de données (un point aux 5 min)</text>';
+  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas encore de données (un point par minute)':'Chargement…')+'</text>';
     document.getElementById("cmin").textContent=""; document.getElementById("cmax").textContent=""; return; }
   var lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
   if(key==="soc"){lo=0;hi=100;} else if(key==="ptot"||key==="c1_p"||key==="c2_p"||key==="load_p"){lo=Math.min(lo,0);hi=Math.max(hi,100);}
@@ -188,9 +190,9 @@ function draw(){
 }
 
 $("[data-h]").forEach(function(e){ e.addEventListener("click",function(){
-  document.getElementById("series").value=e.getAttribute("data-h"); draw();
+  document.getElementById("series").value=e.getAttribute("data-h"); hist=null; draw(); loadHist();
   document.getElementById("chartcard").scrollIntoView({behavior:"smooth",block:"center"}); }); });
-document.getElementById("series").addEventListener("change",draw);
+document.getElementById("series").addEventListener("change",function(){hist=null;draw();loadHist();});
 window.addEventListener("resize",draw);
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){load();loadHist();} });
 
