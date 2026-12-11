@@ -4,7 +4,7 @@ Sert :
   /              la page (page.html, compressée à la compilation)
   /data.json     valeurs actuelles
   /history.json  historique (un point par intervalle, moyenne des lectures)
-  /diag          renvoie à /?diag, la page standard d'ESPHome (diagnostic et journal)
+  /diag          renvoie à /?diag=1, la page standard d'ESPHome (diagnostic et journal)
 """
 
 import gzip

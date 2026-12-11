@@ -1,4 +1,4 @@
-// Ajouté à la page standard d'ESPHome (/?diag) : lien de retour vers l'accueil.
+// Ajouté à la page standard d'ESPHome (/?diag=1) : lien de retour vers l'accueil.
 (function () {
   var a = document.createElement("a");
   a.href = "/";

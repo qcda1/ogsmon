@@ -80,7 +80,8 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = request->url_to(buf);
   if (url_is(url.c_str(), url.size(), "/")) {
-    // "/?diag" : laisser web_server servir sa propre page. Elle doit être à la racine,
+    // "/?diag=1" : laisser web_server servir sa propre page. La valeur est requise :
+    // httpd ne reconnaît pas un paramètre sans "=". La page doit être à la racine,
     // car elle construit ses adresses (/events, /sensor/...) à partir du chemin de la page.
     return !const_cast<AsyncWebServerRequest *>(request)->hasParam("diag");
   }
@@ -96,7 +97,7 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
   } else if (url_is(url.c_str(), url.size(), "/history.json")) {
     this->send_history_(request);
   } else if (url_is(url.c_str(), url.size(), "/diag")) {
-    request->redirect("/?diag");
+    request->redirect("/?diag=1");
   } else {
     AsyncWebServerResponse *response = request->beginResponse(200, "text/html", PAGE_GZ, PAGE_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");

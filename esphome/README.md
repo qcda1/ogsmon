@@ -8,7 +8,7 @@ Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 - **`/` (page d'accueil) :** page simplifiée faite pour le téléphone. L'Ensemble en
   haut, puis un graphique des 12 dernières heures, puis CLASSIC1 et CLASSIC2.
   Toucher une valeur marquée « › » affiche son graphique.
-- **`/diag` (ou `/?diag`) :** la page standard d'ESPHome, avec le diagnostic et le journal,
+- **`/diag` (ou `/?diag=1`) :** la page standard d'ESPHome, avec le diagnostic et le journal,
   et un lien « Accueil » (ajouté par `diag.js`).
 
 L'historique (un point par minute, moyenne des lectures, 720 points = 12 h) est
