@@ -16,6 +16,19 @@ namespace esphome::chalet_page {
 
 static const char *const TAG = "chalet_page";
 
+static const char *const DIAG_HTML =
+    "<!DOCTYPE html><html lang=fr><head><meta charset=utf-8>"
+    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>Diagnostic et journal</title><style>"
+    "html,body{margin:0;height:100%;background:#14171c;color:#e8eaed;font:16px -apple-system,BlinkMacSystemFont,sans-serif}"
+    "body{display:flex;flex-direction:column}"
+    "nav{display:flex;align-items:center;gap:14px;padding:10px 12px;border-bottom:1px solid #2b313b}"
+    "a{display:inline-block;padding:8px 16px;border-radius:10px;background:#1d2128;border:1px solid #2b313b;"
+    "color:#58a6ff;font-weight:600;text-decoration:none}"
+    "iframe{flex:1;border:0;width:100%}"
+    "</style></head><body><nav><a href='/'>&lsaquo; Accueil</a><span>Diagnostic et journal</span></nav>"
+    "<iframe src='/?diag=1'></iframe></body></html>";
+
 void ChaletPage::add_sensor(const char *key, sensor::Sensor *s, bool history) {
   History *h = nullptr;
   if (history) {
@@ -80,7 +93,7 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = request->url_to(buf);
   if (url_is(url.c_str(), url.size(), "/")) {
-    // "/?diag=1" : laisser web_server servir sa propre page. La valeur est requise :
+    // "/?diag=1" (dans le cadre de /diag) : laisser web_server servir sa propre page. La valeur est requise :
     // httpd ne reconnaît pas un paramètre sans "=". La page doit être à la racine,
     // car elle construit ses adresses (/events, /sensor/...) à partir du chemin de la page.
     return !const_cast<AsyncWebServerRequest *>(request)->hasParam("diag");
@@ -97,7 +110,11 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
   } else if (url_is(url.c_str(), url.size(), "/history.json")) {
     this->send_history_(request);
   } else if (url_is(url.c_str(), url.size(), "/diag")) {
-    request->redirect("/?diag=1");
+    // Barre « Accueil » au-dessus de la page ESPHome, chargée dans un cadre à /?diag=1.
+    // (La page v3 d'ESPHome ne charge pas js_include : impossible d'y ajouter un bouton.)
+    AsyncWebServerResponse *response = request->beginResponse(200, "text/html", DIAG_HTML);
+    response->addHeader("Cache-Control", "no-cache");
+    request->send(response);
   } else {
     AsyncWebServerResponse *response = request->beginResponse(200, "text/html", PAGE_GZ, PAGE_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");

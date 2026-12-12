@@ -1,7 +1,7 @@
 # Surveillance du système électrique du chalet
 # Étape 1 : MidNite Classic 150 (Modbus TCP) · Étape 2 : SmartShunt Victron (Bluetooth)
 # Carte : ESP-WROOM-32 (esp32dev). Page web locale : http://chalet-energie.local
-# (diagnostic et journal : http://chalet-energie.local/diag, qui mène à /?diag=1)
+# (diagnostic et journal : http://chalet-energie.local/diag)
 #
 # Wi-Fi : se connecte au routeur du chalet. Si la connexion échoue (ou n'est pas
 # configurée), l'appareil ouvre son propre réseau « Chalet-Energie » ; s'y
@@ -51,7 +51,6 @@ web_server:
   port: 80
   version: 3
   local: true          # aucun fichier tiré d'Internet
-  js_include: diag.js  # lien « Accueil » sur la page de diagnostic
   sorting_groups:
     - id: grp_total
       name: Ensemble
@@ -70,7 +69,7 @@ web_server:
       sorting_weight: 100
 
 # Page d'accueil simplifiée (/) avec historique de 12 h gardé dans l'ESP32.
-# La page standard d'ESPHome, avec le journal, est à /?diag=1 (ou /diag).
+# La page standard d'ESPHome, avec le journal, est à /diag (avec un bouton Accueil).
 chalet_page:
   history:
     interval: 1min
