@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <sys/time.h>
 
 namespace esphome::chalet_page {
 
@@ -40,6 +42,8 @@ void ChaletPage::add_sensor(const char *key, sensor::Sensor *s, bool history) {
       if (!std::isnan(v)) {
         h->sum += v;
         h->samples++;
+        h->sd_sum += v;
+        h->sd_samples++;
       }
     });
   }
@@ -51,7 +55,67 @@ void ChaletPage::setup() {
   this->base_->add_handler(this);
   this->last_push_ms_ = millis();
   this->set_interval("history", this->interval_ms_, [this]() { this->push_history_(); });
+#ifdef USE_CHALET_SD
+  if (this->sd_ != nullptr) {
+    for (auto &e : this->sensors_) {
+      if (e.history == nullptr)
+        continue;
+      if (!this->sd_keys_.empty())
+        this->sd_keys_ += ',';
+      this->sd_keys_ += e.key;
+    }
+    if (this->sd_->mount())
+      this->oldest_day_ = this->sd_->oldest_day();
+    this->set_interval("sd", this->sd_interval_ms_, [this]() { this->sd_tick_(); });
+  }
+#endif
 }
+
+// Heure UTC si elle est connue (SNTP ou téléphone), sinon 0.
+uint32_t ChaletPage::now_epoch() {
+  time_t t = ::time(nullptr);
+  return t > 1767225600 ? static_cast<uint32_t>(t) : 0;  // après le 2026-01-01
+}
+
+#ifdef USE_CHALET_SD
+void ChaletPage::sd_tick_() {
+  int16_t values[32];
+  size_t n = 0;
+  for (auto &e : this->sensors_) {
+    History *h = e.history;
+    if (h == nullptr || n >= 32)
+      continue;
+    int16_t p = HISTORY_NONE;
+    if (h->sd_samples) {
+      double v = std::round(h->sd_sum / h->sd_samples * h->scale);
+      p = static_cast<int16_t>(std::max(-32767.0, std::min(32767.0, v)));
+    }
+    values[n++] = p;
+    h->sd_sum = 0;
+    h->sd_samples = 0;
+  }
+  if (!this->sd_->mounted()) {
+    // Carte absente : réessayer toutes les 4 périodes (2 min aux 30 s).
+    if (++this->mount_wait_ < 4)
+      return;
+    this->mount_wait_ = 0;
+    if (!this->sd_->mount())
+      return;
+    this->oldest_day_ = this->sd_->oldest_day();
+  }
+  uint32_t now = now_epoch();
+  if (now == 0)
+    return;  // sans l'heure, impossible de dater les points
+  if (this->sd_->append(now, values, n, this->sd_keys_, this->sd_interval_ms_ / 1000) && this->oldest_day_ == 0)
+    this->oldest_day_ = this->sd_->oldest_day();
+  uint32_t day = now / 86400;
+  if (day != this->last_cleanup_day_) {
+    this->last_cleanup_day_ = day;
+    this->sd_->cleanup(now, this->retention_days_);
+    this->oldest_day_ = this->sd_->oldest_day();
+  }
+}
+#endif
 
 void ChaletPage::dump_config() {
   ESP_LOGCONFIG(TAG, "Page du chalet:\n  Valeurs: %u\n  Historique: %u points aux %us", (unsigned) this->sensors_.size(),
@@ -99,7 +163,8 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
     return !const_cast<AsyncWebServerRequest *>(request)->hasParam("diag");
   }
   return url_is(url.c_str(), url.size(), "/data.json") ||
-         url_is(url.c_str(), url.size(), "/history.json") || url_is(url.c_str(), url.size(), "/diag");
+         url_is(url.c_str(), url.size(), "/history.json") || url_is(url.c_str(), url.size(), "/diag") ||
+         url_is(url.c_str(), url.size(), "/settime");
 }
 
 void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
@@ -109,6 +174,8 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
     this->send_data_(request);
   } else if (url_is(url.c_str(), url.size(), "/history.json")) {
     this->send_history_(request);
+  } else if (url_is(url.c_str(), url.size(), "/settime")) {
+    this->set_time_(request);
   } else if (url_is(url.c_str(), url.size(), "/diag")) {
     // Barre « Accueil » au-dessus de la page ESPHome, chargée dans un cadre à /?diag=1.
     // (La page v3 d'ESPHome ne charge pas js_include : impossible d'y ajouter un bouton.)
@@ -182,11 +249,41 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
     out += "\":";
     out += (b.second->has_state() && b.second->state) ? "true" : "false";
   }
-  char tail[48];
-  snprintf(tail, sizeof(tail), "},\"up\":%u}", (unsigned) (millis() / 1000));
+  const char *sd = "desactivee";
+  unsigned oldest = 0;
+#ifdef USE_CHALET_SD
+  if (this->sd_ != nullptr) {
+    sd = this->sd_->status();
+    oldest = this->oldest_day_;
+  }
+#endif
+  char tail[128];
+  snprintf(tail, sizeof(tail), "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u}", (unsigned) (millis() / 1000),
+           (unsigned) now_epoch(), sd, oldest);
   out += tail;
   request->send(200, "application/json", out.c_str());
 }
+
+void ChaletPage::set_time_(AsyncWebServerRequest *request) {
+  // L'heure du téléphone sert seulement si l'ESP32 ne l'a pas déjà (pas d'Internet).
+  auto *param = request->getParam("t");
+  if (param != nullptr && now_epoch() == 0) {
+    uint32_t t = strtoul(param->value().c_str(), nullptr, 10);
+    if (t > 1767225600) {
+      struct timeval tv = {static_cast<time_t>(t), 0};
+      settimeofday(&tv, nullptr);
+      ESP_LOGI(TAG, "Heure prise du navigateur : %u", (unsigned) t);
+    }
+  }
+  request->send(200, "application/json", now_epoch() ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
+#ifdef USE_CHALET_SD
+static uint32_t param_u32(AsyncWebServerRequest *request, const char *name) {
+  auto *p = request->getParam(name);
+  return p == nullptr ? 0 : strtoul(p->value().c_str(), nullptr, 10);
+}
+#endif
 
 void ChaletPage::send_history_(AsyncWebServerRequest *request) {
   // Une seule courbe par requête (?k=cle) : la réponse reste petite (~5 ko pour 720 points).
@@ -206,6 +303,27 @@ void ChaletPage::send_history_(AsyncWebServerRequest *request) {
     return;
   }
   const History *h = entry->history;
+#ifdef USE_CHALET_SD
+  // Plage demandée (from/to en heure UTC, n points) : lue sur la carte SD.
+  uint32_t from = param_u32(request, "from"), to = param_u32(request, "to"), npts = param_u32(request, "n");
+  if (this->sd_ != nullptr && this->sd_->mounted() && from && to > from) {
+    if (npts < 10 || npts > 1500)
+      npts = 720;
+    uint32_t base = this->sd_interval_ms_ / 1000;
+    uint32_t step = std::max(base, (to - from + npts - 1) / npts);
+    step = (step + base - 1) / base * base;  // multiple de l'intervalle d'enregistrement
+    std::string out;
+    char head[160];
+    snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%g,\"data\":[", entry->key,
+             (unsigned) from, (unsigned) step, h->scale);
+    out += head;
+    if (this->sd_->query(entry->key, from, to, step, out)) {
+      out += "]}";
+      request->send(200, "application/json", out.c_str());
+      return;
+    }
+  }
+#endif
   std::string out;
   out.reserve(96 + h->count * 7);
   char head[128];

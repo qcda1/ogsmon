@@ -39,6 +39,12 @@ wifi:
 
 captive_portal:
 
+# Heure : par Internet (cellulaire du routeur) ; à défaut, la page donne l'heure du téléphone.
+time:
+  - platform: sntp
+    id: heure
+    timezone: America/Toronto
+
 debug:
   update_interval: 60s
 
@@ -73,7 +79,16 @@ web_server:
 chalet_page:
   history:
     interval: 1min
-    size: 720          # 720 × 1 min = 12 h, environ 10 ko de mémoire (perdu au redémarrage)
+    size: 720          # 720 × 1 min = 12 h en mémoire, utilisé si la carte SD est absente
+  # Historique long sur carte SD (module SPI alimenté en 5 V, carte FAT32 ≤ 32 Go).
+  # Un point aux 30 s par courbe, un fichier par jour, gardé 12 mois.
+  sd_card:
+    cs_pin: 5
+    clk_pin: 18
+    mosi_pin: 23
+    miso_pin: 19
+    interval: 30s
+    retention: 365d
   sensors:
     - {key: soc,    sensor: soc,      history: true}
     - {key: ptot,   sensor: ptot,     history: true}

@@ -1,0 +1,241 @@
+#include "sd_log.h"
+
+#ifdef USE_CHALET_SD
+
+#include "esphome/core/log.h"
+
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <vector>
+
+#include "driver/sdspi_host.h"
+#include "driver/spi_common.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+
+namespace esphome::chalet_page {
+
+static const char *const TAG = "chalet_page.sd";
+static const char *const MOUNT = "/sd";
+static const char *const DIR_PATH = "/sd/H";
+static constexpr int16_t NONE = INT16_MIN;
+
+const char *SdLog::status() const {
+  if (!this->mounted_)
+    return "absente";
+  return this->failed_write_ ? "erreur" : "ok";
+}
+
+bool SdLog::mount() {
+  if (this->mounted_)
+    return true;
+  std::lock_guard<std::mutex> guard(this->lock_);
+  sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+  host.slot = SPI3_HOST;  // VSPI
+  host.max_freq_khz = this->freq_khz_;
+  if (!this->bus_ready_) {
+    spi_bus_config_t bus{};
+    bus.mosi_io_num = this->mosi_;
+    bus.miso_io_num = this->miso_;
+    bus.sclk_io_num = this->clk_;
+    bus.quadwp_io_num = -1;
+    bus.quadhd_io_num = -1;
+    bus.max_transfer_sz = 4000;
+    esp_err_t err = spi_bus_initialize(static_cast<spi_host_device_t>(host.slot), &bus, SDSPI_DEFAULT_DMA);
+    if (err != ESP_OK) {
+      ESP_LOGE(TAG, "Bus SPI : %s", esp_err_to_name(err));
+      return false;
+    }
+    this->bus_ready_ = true;
+  }
+  sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
+  slot.gpio_cs = static_cast<gpio_num_t>(this->cs_);
+  slot.host_id = static_cast<spi_host_device_t>(host.slot);
+  esp_vfs_fat_mount_config_t cfg{};
+  cfg.format_if_mount_failed = false;
+  cfg.max_files = 3;
+  cfg.allocation_unit_size = 16 * 1024;
+  esp_err_t err = esp_vfs_fat_sdspi_mount(MOUNT, &host, &slot, &cfg, &this->card_);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Carte SD non montée : %s", esp_err_to_name(err));
+    return false;
+  }
+  mkdir(DIR_PATH, 0775);
+  this->mounted_ = true;
+  this->failed_write_ = false;
+  ESP_LOGI(TAG, "Carte SD montée : %s, %llu Mo", this->card_->cid.name,
+           ((uint64_t) this->card_->csd.capacity) * this->card_->csd.sector_size / (1024 * 1024));
+  return true;
+}
+
+void SdLog::day_path(uint32_t t, char *buf, size_t len) {
+  time_t tt = t;
+  struct tm tm;
+  gmtime_r(&tt, &tm);
+  snprintf(buf, len, "%s/%04d%02d%02d.BIN", DIR_PATH, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+bool SdLog::append(uint32_t t, const int16_t *values, size_t n, const std::string &keys, uint16_t interval_s) {
+  if (!this->mounted_)
+    return false;
+  std::lock_guard<std::mutex> guard(this->lock_);
+  char path[32];
+  day_path(t, path, sizeof(path));
+  FILE *f = fopen(path, "ab");
+  if (f == nullptr) {
+    // Carte retirée ou en erreur : démonter pour réessayer plus tard.
+    ESP_LOGW(TAG, "Écriture impossible dans %s", path);
+    esp_vfs_fat_sdcard_unmount(MOUNT, this->card_);
+    this->card_ = nullptr;
+    this->mounted_ = false;
+    return false;
+  }
+  bool ok = true;
+  fseek(f, 0, SEEK_END);
+  if (ftell(f) == 0) {
+    uint8_t header[HEADER_SIZE]{};
+    memcpy(header, "OGS1", 4);
+    header[4] = static_cast<uint8_t>(n);
+    header[6] = interval_s & 0xFF;
+    header[7] = interval_s >> 8;
+    strncpy(reinterpret_cast<char *>(header + 8), keys.c_str(), HEADER_SIZE - 9);
+    ok = fwrite(header, 1, HEADER_SIZE, f) == HEADER_SIZE;
+  }
+  uint8_t rec[4 + 2 * 32];
+  memcpy(rec, &t, 4);
+  memcpy(rec + 4, values, 2 * n);
+  ok = ok && fwrite(rec, 1, 4 + 2 * n, f) == 4 + 2 * n;
+  ok = (fclose(f) == 0) && ok;
+  this->failed_write_ = !ok;
+  return ok;
+}
+
+void SdLog::cleanup(uint32_t now, uint32_t retention_days) {
+  if (!this->mounted_)
+    return;
+  std::lock_guard<std::mutex> guard(this->lock_);
+  char cutoff[32];
+  day_path(now - retention_days * 86400UL, cutoff, sizeof(cutoff));
+  const char *cut = cutoff + strlen(DIR_PATH) + 1;  // "AAAAMMJJ.BIN"
+  DIR *d = opendir(DIR_PATH);
+  if (d == nullptr)
+    return;
+  std::vector<std::string> old;
+  while (struct dirent *e = readdir(d)) {
+    if (strlen(e->d_name) == 12 && strncasecmp(e->d_name, cut, 8) < 0)
+      old.emplace_back(e->d_name);
+  }
+  closedir(d);
+  for (auto &name : old) {
+    std::string p = std::string(DIR_PATH) + "/" + name;
+    unlink(p.c_str());
+    ESP_LOGI(TAG, "Effacé : %s", name.c_str());
+  }
+}
+
+uint32_t SdLog::oldest_day() {
+  if (!this->mounted_)
+    return 0;
+  std::lock_guard<std::mutex> guard(this->lock_);
+  DIR *d = opendir(DIR_PATH);
+  if (d == nullptr)
+    return 0;
+  uint32_t best = 0;
+  while (struct dirent *e = readdir(d)) {
+    if (strlen(e->d_name) != 12)
+      continue;
+    uint32_t v = strtoul(e->d_name, nullptr, 10);
+    if (v > 20000000 && (best == 0 || v < best))
+      best = v;
+  }
+  closedir(d);
+  return best;
+}
+
+bool SdLog::query(const char *key, uint32_t from, uint32_t to, uint32_t step, std::string &out) {
+  if (!this->mounted_ || to <= from || step == 0)
+    return false;
+  size_t nb = (to - from + step - 1) / step;
+  if (nb > 2000)
+    return false;
+  std::vector<float> sum(nb, 0.0f);
+  std::vector<uint16_t> cnt(nb, 0);
+  {
+    std::lock_guard<std::mutex> guard(this->lock_);
+    std::vector<uint8_t> buf;
+    for (uint32_t day = from / 86400; day <= (to - 1) / 86400; day++) {
+      char path[32];
+      day_path(day * 86400, path, sizeof(path));
+      FILE *f = fopen(path, "rb");
+      if (f == nullptr)
+        continue;
+      uint8_t header[HEADER_SIZE];
+      if (fread(header, 1, HEADER_SIZE, f) != HEADER_SIZE || memcmp(header, "OGS1", 4) != 0) {
+        fclose(f);
+        continue;
+      }
+      size_t n = header[4];
+      // Position de la clé dans la liste de l'en-tête.
+      header[HEADER_SIZE - 1] = 0;
+      const char *keys = reinterpret_cast<const char *>(header + 8);
+      int idx = -1, i = 0;
+      size_t klen = strlen(key);
+      for (const char *p = keys; *p; i++) {
+        const char *c = strchr(p, ',');
+        size_t len = c ? static_cast<size_t>(c - p) : strlen(p);
+        if (len == klen && strncmp(p, key, len) == 0) {
+          idx = i;
+          break;
+        }
+        if (c == nullptr)
+          break;
+        p = c + 1;
+      }
+      if (idx < 0 || idx >= (int) n) {
+        fclose(f);
+        continue;
+      }
+      size_t rec = 4 + 2 * n;
+      buf.resize(rec * 128);
+      size_t got;
+      while ((got = fread(buf.data(), 1, buf.size(), f)) >= rec) {
+        for (size_t o = 0; o + rec <= got; o += rec) {
+          uint32_t t;
+          int16_t v;
+          memcpy(&t, &buf[o], 4);
+          memcpy(&v, &buf[o + 4 + 2 * idx], 2);
+          if (t < from || t >= to || v == NONE)
+            continue;
+          size_t b = (t - from) / step;
+          sum[b] += v;
+          cnt[b]++;
+        }
+      }
+      fclose(f);
+    }
+  }
+  out.reserve(out.size() + nb * 6);
+  char num[12];
+  for (size_t b = 0; b < nb; b++) {
+    if (b)
+      out += ',';
+    if (cnt[b] == 0) {
+      out += "null";
+    } else {
+      snprintf(num, sizeof(num), "%ld", lroundf(sum[b] / cnt[b]));
+      out += num;
+    }
+  }
+  return true;
+}
+
+}  // namespace esphome::chalet_page
+
+#endif  // USE_CHALET_SD

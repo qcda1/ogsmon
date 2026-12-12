@@ -11,9 +11,34 @@ Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 - **`/diag` :** la page standard d'ESPHome (diagnostic et journal), sous une barre
   avec un bouton « ‹ Accueil ».
 
-L'historique (un point par minute, moyenne des lectures, 720 points = 12 h) est
-gardé en mémoire dans l'ESP32 : il repart à zéro quand l'appareil redémarre.
-Composant `components/chalet_page/` ; la page elle-même est `page.html`.
+L'historique récent (un point par minute, 12 h) est gardé en mémoire vive et sert
+quand la carte SD est absente. Avec la carte SD, le graphique se fait défiler (‹ ›),
+offre 12 h, 24 h ou 7 jours, et un choix de date.
+
+## Carte SD (historique long)
+
+Module micro SD SPI (régulateur 3,3 V intégré, **alimenté en 5 V**), carte FAT32 de
+32 Go ou moins :
+
+| Module | ESP32 |
+|---|---|
+| CS | GPIO 5 |
+| SCK | GPIO 18 |
+| MOSI | GPIO 23 |
+| MISO | GPIO 19 |
+| VCC | 5 V (VIN) |
+| GND | GND |
+
+Un point aux 30 s par courbe (moyenne des lectures), un fichier par jour
+(`H/AAAAMMJJ.BIN`, jour UTC, environ 30 ko), gardé 365 jours. L'heure vient du
+serveur de temps (SNTP) ; sans Internet, la page envoie l'heure du téléphone à
+l'ESP32. Sans heure connue, rien n'est écrit. Si la carte est retirée, l'ESP32
+réessaie de la monter toutes les 2 minutes.
+
+Format d'un fichier : en-tête de 128 octets (`OGS1`, nombre de courbes, intervalle,
+clés séparées par des virgules), puis des enregistrements `heure UTC (uint32)` +
+une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
+`-32768` = pas de donnée).
 
 ## Ce que la page montre
 

@@ -46,7 +46,16 @@ main{display:grid;gap:12px;grid-template-columns:1fr}
 #chartcard select{background:#232831;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:14px;text-transform:none;letter-spacing:0}
 #chart{width:100%;height:200px;display:block}
 @media (orientation:landscape) and (max-height:500px){#chart{height:170px}}
-#chartinfo{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:6px}
+#chartinfo{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dim);margin-top:6px}
+#nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+#nav button,#nav input,#nav select{background:#232831;color:var(--txt);border:1px solid var(--line);border-radius:8px;
+  padding:4px 8px;font-size:14px;font-family:inherit;min-height:32px}
+#nav button{min-width:34px}
+#nav input{width:8.6em}
+#nav button:disabled{opacity:.35}
+#nav .grow{flex:1}
+#nav.off .sd{display:none}
+#crange{font-size:13px;color:var(--dim);margin-bottom:4px}
 footer{margin-top:16px;text-align:center;font-size:14px}
 footer a{color:var(--blue);text-decoration:none}
 </style>
@@ -68,7 +77,7 @@ footer a{color:var(--blue);text-decoration:none}
   </section>
 
   <section class="card wide" id="chartcard">
-    <h2><span>12 dernières heures</span>
+    <h2><span>Historique</span>
       <select id="series">
         <option value="ptot">Puissance solaire (W)</option>
         <option value="load_p">Consommation (W)</option>
@@ -78,6 +87,14 @@ footer a{color:var(--blue);text-decoration:none}
         <option value="c1_p">CLASSIC1 puissance (W)</option>
         <option value="c2_p">CLASSIC2 puissance (W)</option>
       </select></h2>
+    <div id="nav" class="off">
+      <button id="prev" class="sd" title="Reculer">‹</button>
+      <select id="range" class="sd"><option value="12">12 h</option><option value="24">24 h</option><option value="168">7 jours</option></select>
+      <input id="day" class="sd" type="date" title="Aller à une date">
+      <button id="next" class="sd" title="Avancer">›</button>
+      <button id="live" class="sd" title="Revenir à maintenant">Direct</button>
+    </div>
+    <div id="crange"></div>
     <svg id="chart" preserveAspectRatio="none"></svg>
     <div id="chartinfo"><span id="cmin"></span><span id="cmax"></span></div>
   </section>
@@ -124,6 +141,9 @@ function fmt(v,d){ if(v===null||v===undefined) return "–"; return Number(v).to
 function load(){
   fetch("/data.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     last=Date.now();
+    if(!j.now&&!timeSent){ timeSent=true; fetch("/settime?t="+Math.floor(Date.now()/1000)).catch(function(){}); }
+    var sdNow=(j.sd==="ok"&&!!j.now); if(sdNow!==sd){ sd=sdNow; navState(); loadHist(); }
+    if(j.oldest){ var o=String(j.oldest); $id("day").min=o.slice(0,4)+"-"+o.slice(4,6)+"-"+o.slice(6,8); }
     $("[data-k]").forEach(function(e){ var k=e.getAttribute("data-k"); if(k in j.v) e.textContent=fmt(j.v[k],+e.getAttribute("data-d")||0); });
     $("[data-t]").forEach(function(e){ var k=e.getAttribute("data-t"); if(k in j.t) e.textContent=j.t[k]||(e.classList.contains("reason")?"":"–"); });
     ["c1","c2","shunt"].forEach(function(c){ var p=document.getElementById(c+"_ok"); var ok=j.b[c+"_ok"];
@@ -143,61 +163,92 @@ function tick(){
   st.textContent=a<15?"à jour":"il y a "+a+" s"; st.className=a<30?"":"stale";
 }
 
+var sd=false, devNow=0, timeSent=false, rangeH=12, endT=null, histTimer=null, req=0;
+var $id=function(i){return document.getElementById(i)};
+
 function loadHist(){
-  var key=document.getElementById("series").value;
-  fetch("/history.json?k="+key,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(j.key!==document.getElementById("series").value) return;
-    j.fetched=Date.now(); j.data=j.data.map(function(v){return v===null?null:v/j.scale}); hist=j; draw();
+  var key=$id("series").value, my=++req, url="/history.json?k="+key;
+  if(sd){ var end=endT||Date.now(), from=Math.floor((end-rangeH*3600000)/1000), to=Math.floor(end/1000);
+    var n=Math.min(1200,Math.max(200,Math.round(($id("chart").clientWidth||360)*2)));
+    url+="&from="+from+"&to="+to+"&n="+n; }
+  fetch(url,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(my!==req||j.key!==$id("series").value) return;
+    var pts=[], t0, st;
+    if(j.start){ t0=j.start*1000; st=j.step*1000; }
+    else { st=j.interval*1000; t0=Date.now()-j.age*1000-(j.data.length-1)*st-st/2; }
+    for(var i=0;i<j.data.length;i++) pts.push([t0+i*st+(j.start?st/2:0), j.data[i]===null?null:j.data[i]/j.scale]);
+    hist={key:j.key,pts:pts,step:st,from:j.start?j.start*1000:Date.now()-rangeH*3600000,to:j.start?(endT||Date.now()):Date.now()};
+    draw();
   }).catch(function(){});
 }
 
+var MOIS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 function hhmm(t){ var d=new Date(t); return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+function dday(t){ var d=new Date(t); return d.getDate()+" "+MOIS[d.getMonth()]; }
 
 function draw(){
-  var svg=document.getElementById("chart"), key=document.getElementById("series").value;
+  var svg=$id("chart"), key=$id("series").value;
   var W=svg.clientWidth||300, H=svg.clientHeight||200, padL=44, padB=20, padT=8, padR=6;
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
-  var NS="http://www.w3.org/2000/svg", out="";
-  var data=hist&&hist.key===key?hist.data:[];
-  var n=data.length, step=hist?hist.interval*1000:300000;
-  var vals=data.filter(function(v){return v!==null});
-  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas encore de données (un point par minute)':'Chargement…')+'</text>';
-    document.getElementById("cmin").textContent=""; document.getElementById("cmax").textContent=""; return; }
+  var out="", pts=hist&&hist.key===key?hist.pts:[];
+  var t1=hist?hist.to:Date.now(), t0=hist?hist.from:t1-rangeH*3600000, span=t1-t0;
+  $id("crange").textContent = (sd||hist) ? (dday(t0)+" "+hhmm(t0)+" – "+(dday(t0)===dday(t1)?"":dday(t1)+" ")+hhmm(t1)) : "";
+  var vals=pts.filter(function(p){return p[1]!==null}).map(function(p){return p[1]});
+  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas de données pour cette période':'Chargement…')+'</text>';
+    $id("cmin").textContent=""; $id("cmax").textContent=""; return; }
   var lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
   if(key==="soc"){lo=0;hi=100;} else if(key==="ptot"||key==="c1_p"||key==="c2_p"||key==="load_p"){lo=Math.min(lo,0);hi=Math.max(hi,100);}
   if(hi-lo<1e-6){hi+=1;lo-=1;}
-  var span=12*3600*1000, now=hist.fetched, tEnd=now-hist.age*1000;
-  function X(t){return padL+(W-padL-padR)*(1-(now-t)/span);}
+  function X(t){return padL+(W-padL-padR)*(t-t0)/span;}
   function Y(v){return padT+(H-padT-padB)*(1-(v-lo)/(hi-lo));}
-  // grille
   for(var g=0;g<=4;g++){ var v=lo+(hi-lo)*g/4, y=Y(v);
     out+='<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+y+'" y2="'+y+'" stroke="#2b313b"/>';
     out+='<text x="'+(padL-6)+'" y="'+(y+4)+'" fill="#9aa3ae" font-size="11" text-anchor="end">'+fmt(v,(hi-lo)<10?1:0)+'</text>'; }
-  for(var h=12;h>=0;h-=3){ var t=now-h*3600000, x=X(t);
-    out+='<text x="'+x+'" y="'+(H-4)+'" fill="#9aa3ae" font-size="11" text-anchor="'+(h===0?'end':h===12?'start':'middle')+'">'+hhmm(t)+'</text>'; }
-  // courbe (trous si valeur manquante)
-  var path="", area="", pen=false, first=null, prevX=null;
-  for(var i=0;i<n;i++){ var t2=tEnd-(n-1-i)*step - step/2; if(now-t2>span) continue;
-    var v2=data[i]; if(v2===null){ if(pen&&first!==null){area+="L"+prevX+","+Y(Math.max(lo,0))+"L"+first+","+Y(Math.max(lo,0))+"Z";} pen=false; continue; }
-    var x2=X(t2).toFixed(1), y2=Y(v2).toFixed(1);
-    path+=(pen?"L":"M")+x2+","+y2; area+=(pen?"L":"M")+x2+","+y2; if(!pen) first=x2; pen=true; prevX=x2; }
-  if(pen&&first!==null){area+="L"+prevX+","+Y(Math.max(lo,0))+"L"+first+","+Y(Math.max(lo,0))+"Z";}
+  var nl=W<500?4:6;
+  for(var k=0;k<=nl;k++){ var t=t0+span*k/nl, x=X(t);
+    var lab=span>36*3600000?dday(t)+(span<=8*86400000&&W>=500?" "+hhmm(t):""):hhmm(t);
+    out+='<text x="'+x+'" y="'+(H-4)+'" fill="#9aa3ae" font-size="11" text-anchor="'+(k===0?'start':k===nl?'end':'middle')+'">'+lab+'</text>'; }
+  // courbe, avec un trou quand une valeur manque
+  var gap=(hist.step||60000)*2.5, path="", area="", pen=false, first=null, prevX=null, prevT=0, base=Y(Math.max(lo,0));
+  function close(){ if(pen&&first!==null) area+="L"+prevX+","+base+"L"+first+","+base+"Z"; pen=false; }
+  for(var i=0;i<pts.length;i++){ var p=pts[i];
+    if(p[0]<t0||p[0]>t1) continue;
+    if(p[1]===null||(pen&&p[0]-prevT>gap)){ close(); if(p[1]===null) continue; }
+    var x2=X(p[0]).toFixed(1), y2=Y(p[1]).toFixed(1);
+    path+=(pen?"L":"M")+x2+","+y2; area+=(pen?"L":"M")+x2+","+y2; if(!pen) first=x2; pen=true; prevX=x2; prevT=p[0]; }
+  close();
   out+='<path d="'+area+'" fill="rgba(245,180,0,.15)"/><path d="'+path+'" fill="none" stroke="#f5b400" stroke-width="2" stroke-linejoin="round"/>';
   svg.innerHTML=out;
   var d=(hi-lo)<10?1:0;
-  document.getElementById("cmin").textContent="Min "+fmt(Math.min.apply(null,vals),d);
-  document.getElementById("cmax").textContent="Max "+fmt(Math.max.apply(null,vals),d);
+  $id("cmin").textContent="Min "+fmt(Math.min.apply(null,vals),d);
+  $id("cmax").textContent="Max "+fmt(Math.max.apply(null,vals),d);
 }
 
+function navState(){
+  $id("nav").className=sd?"":"off";
+  $id("next").disabled=$id("live").disabled=!endT;
+  var tdy=new Date(); $id("day").max=tdy.getFullYear()+"-"+("0"+(tdy.getMonth()+1)).slice(-2)+"-"+("0"+tdy.getDate()).slice(-2);
+  var e=new Date(endT||Date.now()); $id("day").value=e.getFullYear()+"-"+("0"+(e.getMonth()+1)).slice(-2)+"-"+("0"+e.getDate()).slice(-2);
+}
+function go(end){ var now=Date.now(); endT=(end===null||end>=now-60000)?null:end; hist=null; navState(); draw(); loadHist(); }
+$id("prev").addEventListener("click",function(){ go((endT||Date.now())-rangeH*3600000); });
+$id("next").addEventListener("click",function(){ go((endT||Date.now())+rangeH*3600000); });
+$id("live").addEventListener("click",function(){ go(null); });
+$id("range").addEventListener("change",function(){ rangeH=+this.value; go(endT); });
+$id("day").addEventListener("change",function(){ if(!this.value) return; var p=this.value.split("-");
+  // début de la fenêtre : 6 h le matin pour 12 h, minuit sinon
+  var start=new Date(+p[0],+p[1]-1,+p[2],rangeH<24?6:0).getTime(); go(start+rangeH*3600000); });
+
 $("[data-h]").forEach(function(e){ e.addEventListener("click",function(){
-  document.getElementById("series").value=e.getAttribute("data-h"); hist=null; draw(); loadHist();
+  $id("series").value=e.getAttribute("data-h"); hist=null; draw(); loadHist();
   document.getElementById("chartcard").scrollIntoView({behavior:"smooth",block:"center"}); }); });
 document.getElementById("series").addEventListener("change",function(){hist=null;draw();loadHist();});
 window.addEventListener("resize",draw);
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){load();loadHist();} });
 
 load(); loadHist();
-setInterval(load,5000); setInterval(loadHist,60000); setInterval(tick,1000);
+navState();
+setInterval(load,5000); setInterval(function(){ if(!endT) loadHist(); },60000); setInterval(tick,1000);
 })();
 </script>
 </body>
