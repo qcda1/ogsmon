@@ -85,7 +85,36 @@ void SdLog::day_path(uint32_t t, char *buf, size_t len) {
 bool SdLog::append(uint32_t t, const int16_t *values, size_t n, const std::string &keys, uint16_t interval_s) {
   if (!this->mounted_)
     return false;
-  std::lock_guard<std::mutex> guard(this->lock_);
+  // Mettre l'enregistrement en file ; la garder petite (20 enregistrements = 10 min).
+  size_t rec_len = 4 + 2 * n;
+  if (this->pending_n_ != n) {
+    this->pending_.clear();
+    this->pending_n_ = n;
+  }
+  if (this->pending_.size() >= 20 * rec_len)
+    this->pending_.erase(this->pending_.begin(), this->pending_.begin() + rec_len);
+  size_t off = this->pending_.size();
+  this->pending_.resize(off + rec_len);
+  memcpy(&this->pending_[off], &t, 4);
+  memcpy(&this->pending_[off + 4], values, 2 * n);
+
+  std::unique_lock<std::mutex> guard(this->lock_, std::try_to_lock);
+  if (!guard.owns_lock())
+    return true;  // lecture en cours : on écrira au prochain appel
+  bool ok = true;
+  while (!this->pending_.empty() && ok) {
+    uint32_t pt;
+    memcpy(&pt, &this->pending_[0], 4);
+    ok = this->write_record_(pt, &this->pending_[0], rec_len, n, keys, interval_s);
+    if (ok)
+      this->pending_.erase(this->pending_.begin(), this->pending_.begin() + rec_len);
+  }
+  return ok;
+}
+
+// Appelé avec le verrou pris.
+bool SdLog::write_record_(uint32_t t, const uint8_t *rec, size_t rec_len, size_t n, const std::string &keys,
+                          uint16_t interval_s) {
   char path[32];
   day_path(t, path, sizeof(path));
   FILE *f = fopen(path, "ab");
@@ -108,10 +137,7 @@ bool SdLog::append(uint32_t t, const int16_t *values, size_t n, const std::strin
     strncpy(reinterpret_cast<char *>(header + 8), keys.c_str(), HEADER_SIZE - 9);
     ok = fwrite(header, 1, HEADER_SIZE, f) == HEADER_SIZE;
   }
-  uint8_t rec[4 + 2 * 32];
-  memcpy(rec, &t, 4);
-  memcpy(rec + 4, values, 2 * n);
-  ok = ok && fwrite(rec, 1, 4 + 2 * n, f) == 4 + 2 * n;
+  ok = ok && fwrite(rec, 1, rec_len, f) == rec_len;
   ok = (fclose(f) == 0) && ok;
   this->failed_write_ = !ok;
   return ok;

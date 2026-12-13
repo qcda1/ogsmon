@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "sd_protocol_types.h"  // sdmmc_card_t (ESP-IDF)
 
@@ -37,6 +38,8 @@ class SdLog {
   const char *status() const;
 
   /// Ajoute un enregistrement au fichier du jour. Boucle principale.
+  /// Si une lecture est en cours (serveur web), l'enregistrement attend le prochain appel
+  /// au lieu de bloquer la boucle principale.
   bool append(uint32_t t, const int16_t *values, size_t n, const std::string &keys, uint16_t interval_s);
 
   /// Efface les fichiers plus vieux que retention_days. Boucle principale.
@@ -52,6 +55,8 @@ class SdLog {
 
  protected:
   static void day_path(uint32_t t, char *buf, size_t len);
+  bool write_record_(uint32_t t, const uint8_t *rec, size_t rec_len, size_t n, const std::string &keys,
+                     uint16_t interval_s);
 
   int cs_{5}, clk_{18}, mosi_{23}, miso_{19};
   int freq_khz_{10000};
@@ -59,6 +64,8 @@ class SdLog {
   bool mounted_{false};
   bool failed_write_{false};
   sdmmc_card_t *card_{nullptr};
+  std::vector<uint8_t> pending_;  // enregistrements en attente (heure + valeurs)
+  size_t pending_n_{0};
   std::mutex lock_;
 };
 

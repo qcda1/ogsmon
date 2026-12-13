@@ -29,6 +29,8 @@ external_components:
     components: [victron_ble]
 
 logger:
+  logs:
+    victron_ble: INFO   # une ligne par seconde sinon
 
 wifi:
   ssid: !secret wifi_ssid

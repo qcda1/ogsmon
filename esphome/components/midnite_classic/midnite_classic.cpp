@@ -249,8 +249,14 @@ void MidniteClassic::publish_all_() {
   pub(this->fet_temperature_, static_cast<int16_t>(r0(4133)) / 10.0f);
   pub(this->pcb_temperature_, static_cast<int16_t>(r0(4134)) / 10.0f);
 
-  ESP_LOGD(TAG, "%s : %.1f V, %u W, PV %.1f V, %s, SOC %u %%", this->link_.host(),
-           static_cast<int16_t>(r0(4115)) / 10.0f, r0(4119), r0(4116) / 10.0f, charge_stage_text(stage), r1(4373));
+  // Le SOC n'a de sens que sur le Classic qui a le WhizBang Jr (capteur soc configuré).
+  if (this->soc_ != nullptr) {
+    ESP_LOGD(TAG, "%s : %.1f V, %u W, PV %.1f V, %s, SOC %u %%", this->link_.host(),
+             static_cast<int16_t>(r0(4115)) / 10.0f, r0(4119), r0(4116) / 10.0f, charge_stage_text(stage), r1(4373));
+  } else {
+    ESP_LOGD(TAG, "%s : %.1f V, %u W, PV %.1f V, %s", this->link_.host(), static_cast<int16_t>(r0(4115)) / 10.0f,
+             r0(4119), r0(4116) / 10.0f, charge_stage_text(stage));
+  }
 
   pub(this->whizbang_current_, static_cast<int16_t>(r1(4371)) / 10.0f);
   pub(this->shunt_temperature_, static_cast<int8_t>(r1(4372) & 0xFF) - 50.0f);
