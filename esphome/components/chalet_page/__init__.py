@@ -110,6 +110,10 @@ async def to_code(config):
         cg.add_define("USE_CHALET_SD")
         for comp in ("fatfs", "wear_levelling", "sdmmc", "esp_driver_sdspi", "esp_driver_sdmmc"):
             esp32.include_builtin_idf_component(comp)
+        # Sans ces deux appels, ESPHome compile FATFS et les fonctions de dossier
+        # (mkdir, opendir...) en version minimale : l'écriture sur la carte échoue.
+        esp32.require_fatfs()
+        esp32.require_vfs_dir()
         cg.add(
             var.set_sd(
                 sd[CONF_CS_PIN],

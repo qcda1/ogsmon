@@ -142,7 +142,7 @@ function load(){
   fetch("/data.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     last=Date.now();
     if(!j.now&&!timeSent){ timeSent=true; fetch("/settime?t="+Math.floor(Date.now()/1000)).catch(function(){}); }
-    var sdNow=(j.sd==="ok"&&!!j.now); if(sdNow!==sd){ sd=sdNow; navState(); loadHist(); }
+    sdStatus=j.sd||""; var sdNow=(j.sd==="ok"&&!!j.now); if(sdNow!==sd){ sd=sdNow; navState(); loadHist(); }
     if(j.oldest){ var o=String(j.oldest); $id("day").min=o.slice(0,4)+"-"+o.slice(4,6)+"-"+o.slice(6,8); }
     $("[data-k]").forEach(function(e){ var k=e.getAttribute("data-k"); if(k in j.v) e.textContent=fmt(j.v[k],+e.getAttribute("data-d")||0); });
     $("[data-t]").forEach(function(e){ var k=e.getAttribute("data-t"); if(k in j.t) e.textContent=j.t[k]||(e.classList.contains("reason")?"":"–"); });
@@ -163,7 +163,7 @@ function tick(){
   st.textContent=a<15?"à jour":"il y a "+a+" s"; st.className=a<30?"":"stale";
 }
 
-var sd=false, devNow=0, timeSent=false, rangeH=12, endT=null, histTimer=null, req=0;
+var sd=false, sdStatus="", devNow=0, timeSent=false, rangeH=12, endT=null, histTimer=null, req=0;
 var $id=function(i){return document.getElementById(i)};
 
 function loadHist(){
@@ -192,7 +192,8 @@ function draw(){
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
   var out="", pts=hist&&hist.key===key?hist.pts:[];
   var t1=hist?hist.to:Date.now(), t0=hist?hist.from:t1-rangeH*3600000, span=t1-t0;
-  $id("crange").textContent = (sd||hist) ? (dday(t0)+" "+hhmm(t0)+" – "+(dday(t0)===dday(t1)?"":dday(t1)+" ")+hhmm(t1)) : "";
+  $id("crange").textContent = (sd||hist) ? (dday(t0)+" "+hhmm(t0)+" – "+(dday(t0)===dday(t1)?"":dday(t1)+" ")+hhmm(t1)
+    +(sd||!sdStatus||sdStatus==="desactivee"?"":" · 12 h en mémoire (carte SD : "+sdStatus+")")) : "";
   var vals=pts.filter(function(p){return p[1]!==null}).map(function(p){return p[1]});
   if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas de données pour cette période':'Chargement…')+'</text>';
     $id("cmin").textContent=""; $id("cmax").textContent=""; return; }
