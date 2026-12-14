@@ -47,7 +47,8 @@ enum EventType : uint8_t {
   EV_INFO = 0,       // démarrage du moniteur, etc.
   EV_GEN_START = 1,  // démarrage de la génératrice
   EV_GEN_STOP = 2,   // arrêt de la génératrice (avec l'énergie estimée)
-  EV_CONFIG = 3,     // changement de configuration (en rouge)
+  EV_CONFIG = 3,     // changement de mode ou de fonction AUX : brise l'automatisme (en rouge)
+  EV_SETTING = 4,    // changement de seuil ou de délai AUX (couleur normale)
 };
 struct Event {
   uint32_t t;   // heure UTC, 0 tant qu'elle est inconnue

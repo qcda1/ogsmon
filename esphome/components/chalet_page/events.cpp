@@ -16,8 +16,14 @@ static const char *const TAG = "chalet_page.ev";
 
 void ChaletPage::add_config_source(const char *label, text_sensor::TextSensor *s) {
   s->add_on_state_callback([this, label](const std::string &text) {
-    if (!text.empty())
+    if (text.empty())
+      return;
+    // Les seuils et délais portent « (reg. N) » ; les modes et fonctions, non.
+    if (text.find("(reg. ") != std::string::npos) {
+      this->add_event(EV_SETTING, std::string(label) + " : réglage modifié – " + text);
+    } else {
       this->add_event(EV_CONFIG, std::string(label) + " : configuration modifiée – " + text);
+    }
   });
 }
 

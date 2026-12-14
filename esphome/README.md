@@ -52,7 +52,9 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
   Mode attendu 1 (Auto), fonction attendue 23 (SOC% Low) : sinon la ligne est en rouge
   (valeurs attendues dans `page.html`, `AUX_MODE_OK` et `AUX_FN_OK`).
 - **Événements (bas de la page) :** démarrage du moniteur, démarrage et arrêt de la
-  génératrice, changements de configuration AUX des Classic (en rouge).
+  génératrice, changements de mode ou de fonction AUX (en rouge : ils brisent
+  l'automatisme de la génératrice), changements de seuils et délais AUX (couleur
+  normale). Les plus récents en haut ; la liste défile (environ 10 lignes visibles).
 
 ## Génératrice et événements
 

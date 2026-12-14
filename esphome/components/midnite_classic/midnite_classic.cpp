@@ -285,7 +285,9 @@ static const char *aux2_function_text(uint8_t f) {
 }
 
 // Compare deux configurations AUX et décrit les différences en une ligne.
-static std::string describe_config_change(const uint16_t *old_regs, const uint16_t *new_regs) {
+// modes = true : modes et fonctions (changent l'automatisme) ; false : seuils et délais
+// (chaque élément contient « (reg. N) », ce qui permet à la page de les distinguer).
+static std::string describe_config_change(const uint16_t *old_regs, const uint16_t *new_regs, bool modes) {
   std::string out;
   char buf[120];
   auto add = [&out](const char *s) {
@@ -294,23 +296,26 @@ static std::string describe_config_change(const uint16_t *old_regs, const uint16
     out += s;
   };
   uint16_t o = old_regs[0], n = new_regs[0];
-  if (((o >> 6) & 3) != ((n >> 6) & 3)) {
-    snprintf(buf, sizeof(buf), "Aux1 mode %s → %s", aux_mode_text((o >> 6) & 3), aux_mode_text((n >> 6) & 3));
-    add(buf);
-  }
-  if ((o & 0x3F) != (n & 0x3F)) {
-    snprintf(buf, sizeof(buf), "Aux1 fonction %s (%u) → %s (%u)", aux1_function_text(o & 0x3F), o & 0x3F,
-             aux1_function_text(n & 0x3F), n & 0x3F);
-    add(buf);
-  }
-  if (((o >> 14) & 3) != ((n >> 14) & 3)) {
-    snprintf(buf, sizeof(buf), "Aux2 mode %s → %s", aux_mode_text((o >> 14) & 3), aux_mode_text((n >> 14) & 3));
-    add(buf);
-  }
-  if (((o >> 8) & 0x3F) != ((n >> 8) & 0x3F)) {
-    snprintf(buf, sizeof(buf), "Aux2 fonction %s (%u) → %s (%u)", aux2_function_text((o >> 8) & 0x3F),
-             (o >> 8) & 0x3F, aux2_function_text((n >> 8) & 0x3F), (n >> 8) & 0x3F);
-    add(buf);
+  if (modes) {
+    if (((o >> 6) & 3) != ((n >> 6) & 3)) {
+      snprintf(buf, sizeof(buf), "Aux1 mode %s → %s", aux_mode_text((o >> 6) & 3), aux_mode_text((n >> 6) & 3));
+      add(buf);
+    }
+    if ((o & 0x3F) != (n & 0x3F)) {
+      snprintf(buf, sizeof(buf), "Aux1 fonction %s (%u) → %s (%u)", aux1_function_text(o & 0x3F), o & 0x3F,
+               aux1_function_text(n & 0x3F), n & 0x3F);
+      add(buf);
+    }
+    if (((o >> 14) & 3) != ((n >> 14) & 3)) {
+      snprintf(buf, sizeof(buf), "Aux2 mode %s → %s", aux_mode_text((o >> 14) & 3), aux_mode_text((n >> 14) & 3));
+      add(buf);
+    }
+    if (((o >> 8) & 0x3F) != ((n >> 8) & 0x3F)) {
+      snprintf(buf, sizeof(buf), "Aux2 fonction %s (%u) → %s (%u)", aux2_function_text((o >> 8) & 0x3F),
+               (o >> 8) & 0x3F, aux2_function_text((n >> 8) & 0x3F), (n >> 8) & 0x3F);
+      add(buf);
+    }
+    return out;
   }
   // Autres réglages AUX : valeur brute du registre (l'unité dépend de la fonction choisie).
   static const struct {
@@ -321,11 +326,25 @@ static std::string describe_config_change(const uint16_t *old_regs, const uint16
   for (const auto &r : OTHERS) {
     size_t i = r.reg - 4165;
     if (old_regs[i] != new_regs[i]) {
-      snprintf(buf, sizeof(buf), "%s (reg. %u) %u → %u", r.name, r.reg, old_regs[i], new_regs[i]);
+      // Seuils en % avec les fonctions SOC% High/Low.
+      bool pct = ((n & 0x3F) == 22 || (n & 0x3F) == 23) && (r.reg == 4166 || r.reg == 4172);
+      const char *u = pct ? "%" : "";
+      snprintf(buf, sizeof(buf), "%s (reg. %u) %u%s → %u%s", r.name, r.reg, old_regs[i], u, new_regs[i], u);
       add(buf);
     }
   }
   return out;
+}
+
+// Publie les changements en deux textes séparés : modes/fonctions, puis seuils/délais.
+void MidniteClassic::publish_config_change_(const uint16_t *old_regs, const uint16_t *new_regs) {
+  for (bool modes : {true, false}) {
+    std::string d = describe_config_change(old_regs, new_regs, modes);
+    if (d.empty())
+      continue;
+    ESP_LOGW(TAG, "%s : configuration modifiée : %s", this->link_.host(), d.c_str());
+    this->config_change_->publish_state(d);
+  }
 }
 
 void MidniteClassic::check_config_() {
@@ -347,19 +366,16 @@ void MidniteClassic::check_config_() {
     }
     if (memcmp(old.regs, now.regs, sizeof(now.regs)) == 0)
       return;
-    std::string d = describe_config_change(old.regs, now.regs);
-    ESP_LOGW(TAG, "%s : configuration modifiée (pendant l'arrêt) : %s", this->link_.host(), d.c_str());
+    ESP_LOGW(TAG, "%s : configuration modifiée pendant l'arrêt", this->link_.host());
+    this->publish_config_change_(old.regs, now.regs);
     this->cfg_pref_.save(&this->cfg_);
-    this->config_change_->publish_state(d);
     return;
   }
   if (memcmp(this->cfg_.regs, now.regs, sizeof(now.regs)) == 0)
     return;
-  std::string d = describe_config_change(this->cfg_.regs, now.regs);
-  ESP_LOGW(TAG, "%s : configuration modifiée : %s", this->link_.host(), d.c_str());
+  this->publish_config_change_(this->cfg_.regs, now.regs);
   this->cfg_ = now;
   this->cfg_pref_.save(&this->cfg_);
-  this->config_change_->publish_state(d);
 }
 
 static void pub(sensor::Sensor *s, float v) {

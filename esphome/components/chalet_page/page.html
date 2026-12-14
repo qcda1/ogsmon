@@ -59,16 +59,16 @@ main{display:grid;gap:12px;grid-template-columns:1fr}
 .row.alert{background:rgba(248,81,73,.16);border-radius:8px;padding:8px;margin:2px -8px;border-top-color:transparent}
 .row.alert .l,.row.alert .v{color:var(--bad);font-weight:650}
 .gen-on{color:var(--accent);font-weight:650}
-#events{margin:0;padding:0;list-style:none}
+#events{margin:0;padding:0 4px 0 0;list-style:none;max-height:560px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #events li{display:flex;flex-wrap:wrap;column-gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 #events li:first-child{border-top:0}
 #events time{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 #events li.t1 span::before{content:"▲ ";color:var(--accent)}
 #events li.t2 span::before{content:"▼ ";color:var(--ok)}
 #events li.t0{color:var(--dim);font-size:13px}
+#events li.t4 span::before{content:"✎ ";color:var(--blue)}
 #events li.t3{background:rgba(248,81,73,.18);border-left:5px solid var(--bad);border-radius:6px;padding:8px 10px;margin:4px 0;color:#ff8b82;font-weight:650}
 #events li.t3 time{color:#ff8b82}
-#evmore{margin-top:8px;background:#232831;color:var(--blue);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:14px}
 footer{margin-top:16px;text-align:center;font-size:14px}
 footer a{color:var(--blue);text-decoration:none}
 </style>
@@ -125,7 +125,8 @@ footer a{color:var(--blue);text-decoration:none}
     <div class="reason" data-t="c1_rest"></div>
     <div class="row h" data-h="soc"><span class="l">État de charge batterie</span><span class="v"><span data-k="soc">–</span> %</span></div>
     <div class="row"><span class="l">Génératrice (AUX1)</span><span class="v" id="gen">–</span></div>
-    <div class="row" id="auxmode"><span class="l">Mode, fonction (AUX1)</span><span class="v" id="auxmodev">–</span></div>
+    <div class="row" id="auxmode"><span class="l">Mode AUX1</span><span class="v" id="auxmodev">–</span></div>
+    <div class="row" id="auxfn"><span class="l">Fonction AUX1</span><span class="v" id="auxfnv">–</span></div>
     <div class="row"><span class="l">Seuils bas, haut</span><span class="v" id="auxth">–</span></div>
     <div class="row h" data-h="c1_p"><span class="l">Puissance</span><span class="v"><span data-k="c1_p">–</span> W</span></div>
     <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c1_vpv" data-d="1">–</span> V</span></div>
@@ -149,7 +150,6 @@ footer a{color:var(--blue);text-decoration:none}
   <section class="card wide">
     <h2><span>Événements</span></h2>
     <ul id="events"><li><span>Chargement…</span></li></ul>
-    <button id="evmore" hidden>Tout afficher</button>
   </section>
 </main>
 <footer><a href="/diag">Diagnostic et journal ›</a></footer>
@@ -191,9 +191,10 @@ function dur(sec){ var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60); return
 function kwh(wh){ return Math.abs(wh)<100?fmt(wh,0)+"\u00a0Wh":fmt(wh/1000,1)+"\u00a0kWh"; }
 function aux(j){
   var m=j.v.aux1_mode, f=j.v.aux1_fn, g=j.gen, ge=$id("gen");
-  var known=m!==null&&m!==undefined&&f!==null&&f!==undefined;
-  $id("auxmodev").textContent=known?(AUX_MODES[m]||"?").replace(/ \(.*\)/,"")+" ("+m+"), "+((AUX1_FN[f]||"Inconnue")+" ("+f+")").replace(/ /g,"\u00a0"):"–";
-  $id("auxmode").className="row"+(known&&(m!==AUX_MODE_OK||f!==AUX_FN_OK)?" alert":"");
+  $id("auxmodev").textContent=m===null||m===undefined?"–":(AUX_MODES[m]||"?")+" ("+m+")";
+  $id("auxmode").className="row"+(m!==null&&m!==undefined&&m!==AUX_MODE_OK?" alert":"");
+  $id("auxfnv").textContent=f===null||f===undefined?"–":(AUX1_FN[f]||"Inconnue")+" ("+f+")";
+  $id("auxfn").className="row"+(f!==null&&f!==undefined&&f!==AUX_FN_OK?" alert":"");
   var lo=j.v.aux1_lo, hi=j.v.aux1_hi, pc=(f===22||f===23)?"%":"";
   $id("auxth").textContent=(lo===null||lo===undefined||hi===null||hi===undefined)?"–":lo+pc+", "+hi+pc;
   if(!g||!j.b.c1_ok){ ge.textContent="–"; ge.className="v"; return; }
@@ -201,16 +202,16 @@ function aux(j){
   else { ge.textContent="Arrêtée"; ge.className="v"; }
 }
 
-var evn=null, evAll=false, evList=[];
+var evn=null, evList=[];
 function pad(n){return ("0"+n).slice(-2);}
 function stamp(t){ if(!t) return "heure inconnue"; var d=new Date(t*1000);
   return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()); }
 function esc(s){ return s.replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];}); }
 function showEvents(){
-  var ul=$id("events"), list=evList.slice().reverse(), n=evAll?list.length:Math.min(list.length,12), h="";
-  for(var i=0;i<n;i++){ var e=list[i]; h+='<li class="t'+e[1]+'"><time>'+stamp(e[0])+'</time><span>'+esc(e[2])+'</span></li>'; }
+  // Les plus récents en haut ; la liste défile (environ 10 lignes visibles).
+  var ul=$id("events"), list=evList.slice().reverse(), h="";
+  for(var i=0;i<list.length;i++){ var e=list[i]; h+='<li class="t'+e[1]+'"><time>'+stamp(e[0])+'</time><span>'+esc(e[2])+'</span></li>'; }
   ul.innerHTML=h||'<li><span>Aucun événement</span></li>';
-  var b=$id("evmore"); b.hidden=list.length<=n; b.textContent="Tout afficher ("+list.length+")";
 }
 function loadEvents(){
   fetch("/events.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){ evList=j.e||[]; showEvents(); }).catch(function(){});
@@ -305,7 +306,6 @@ $("[data-h]").forEach(function(e){ e.addEventListener("click",function(){
   document.getElementById("chartcard").scrollIntoView({behavior:"smooth",block:"center"}); }); });
 document.getElementById("series").addEventListener("change",function(){hist=null;draw();loadHist();});
 window.addEventListener("resize",draw);
-$id("evmore").addEventListener("click",function(){ evAll=true; showEvents(); });
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){load();loadHist();} });
 
 load(); loadHist();

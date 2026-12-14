@@ -9,12 +9,15 @@ for i,(a,b) in enumerate([(76,67),(83,65),(73,83),(49,67)]): s(4210+i,(a<<8)|b)
 s(4275,5)
 # AUX : 4165 = Aux2 Auto + WhizBang Jr (18), Aux1 Auto + SOC% Low (23) ; 4166/4172 = seuils
 s(4165,(1<<14)|(18<<8)|(1<<6)|23); s(4166,30); s(4172,90)
-# Pour simuler : écrire dans /tmp/fake_aux « marche 4165 » (ex. « 1 87 » : AUX1 active, 4165 = 87)
+# Pour simuler : écrire dans /tmp/fake_aux « marche 4165 [4166 4172] »
+# (ex. « 1 87 25 35 » : AUX1 active, 4165 = 87, seuils 25 et 35)
 import os
 def dyn():
     try:
-        on, r = open("/tmp/fake_aux").read().split()[:2]
-        s(4130, 0x4000 if on == "1" else 0); s(4165, int(r, 0))
+        f = open("/tmp/fake_aux").read().split()
+        s(4130, 0x4000 if f[0] == "1" else 0); s(4165, int(f[1], 0))
+        if len(f) >= 4:
+            s(4166, int(f[2])); s(4172, int(f[3]))
     except (OSError, ValueError):
         pass
 class H(socketserver.BaseRequestHandler):

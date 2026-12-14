@@ -86,6 +86,7 @@ class MidniteClassic : public PollingComponent {
   void publish_all_();
   uint16_t reg_(size_t block, size_t index) const { return this->regs_[block][index]; }
   void check_config_();
+  void publish_config_change_(const uint16_t *old_regs, const uint16_t *new_regs);
 
   // Configuration AUX (registres 4165-4172) gardée en flash pour voir aussi
   // les changements faits pendant que l'ESP32 était éteint.
