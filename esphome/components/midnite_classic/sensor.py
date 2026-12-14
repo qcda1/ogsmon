@@ -40,11 +40,16 @@ SENSORS = {
     "remaining_amp_hours": (UNIT_AMP_HOURS, 0, None, STATE_CLASS_MEASUREMENT),
     "total_amp_hours": (UNIT_AMP_HOURS, 0, None, STATE_CLASS_MEASUREMENT),
     "shunt_temperature": (UNIT_CELSIUS, 0, DEVICE_CLASS_TEMPERATURE, STATE_CLASS_MEASUREMENT),
+    # Réglage de la sortie AUX1 (registre 4165) : mode 0 Off, 1 Auto, 2 On ; numéro de fonction
+    "aux1_mode": (None, 0, None, STATE_CLASS_MEASUREMENT),
+    "aux1_function": (None, 0, None, STATE_CLASS_MEASUREMENT),
 }
 
 
 def _schema(unit, acc, dev, state):
-    kwargs = {"unit_of_measurement": unit, "accuracy_decimals": acc, "state_class": state}
+    kwargs = {"accuracy_decimals": acc, "state_class": state}
+    if unit is not None:
+        kwargs["unit_of_measurement"] = unit
     if dev is not None:
         kwargs["device_class"] = dev
     return sensor.sensor_schema(**kwargs)

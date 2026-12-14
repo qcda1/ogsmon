@@ -4,6 +4,7 @@ Sert :
   /              la page (page.html, compressée à la compilation)
   /data.json     valeurs actuelles
   /history.json  historique (un point par intervalle, moyenne des lectures)
+  /events.json   journal d'événements (génératrice, changements de configuration)
   /settime?t=    donne l'heure du navigateur si l'ESP32 ne l'a pas
   /diag          barre « Accueil » + la page standard d'ESPHome (/?diag=1) dans un cadre
 """
@@ -32,6 +33,12 @@ CONF_MOSI_PIN = "mosi_pin"
 CONF_MISO_PIN = "miso_pin"
 CONF_FREQUENCY = "frequency"
 CONF_RETENTION = "retention"
+CONF_EVENTS = "events"
+CONF_GENERATOR = "generator"
+CONF_RUNNING = "running"
+CONF_POWER = "power"
+CONF_CONFIG = "config"
+CONF_LABEL = "label"
 
 chalet_page_ns = cg.esphome_ns.namespace("chalet_page")
 ChaletPage = chalet_page_ns.class_("ChaletPage", cg.Component)
@@ -95,6 +102,27 @@ CONFIG_SCHEMA = cv.Schema(
                 }
             )
         ),
+        # Journal d'événements au bas de la page.
+        cv.Optional(CONF_EVENTS, default={}): cv.Schema(
+            {
+                # Génératrice : démarrage/arrêt, énergie estimée fournie à la batterie.
+                cv.Optional(CONF_GENERATOR): cv.Schema(
+                    {
+                        cv.Required(CONF_RUNNING): cv.use_id(binary_sensor.BinarySensor),
+                        cv.Optional(CONF_POWER): cv.use_id(sensor.Sensor),
+                    }
+                ),
+                # Capteurs texte qui décrivent un changement de configuration (affiché en rouge).
+                cv.Optional(CONF_CONFIG, default=[]): cv.ensure_list(
+                    cv.Schema(
+                        {
+                            cv.Required(CONF_LABEL): cv.string_strict,
+                            cv.Required(CONF_SENSOR): cv.use_id(text_sensor.TextSensor),
+                        }
+                    )
+                ),
+            }
+        ),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -137,6 +165,15 @@ async def to_code(config):
     for item in config[CONF_BINARY_SENSORS]:
         s = await cg.get_variable(item[CONF_SENSOR])
         cg.add(var.add_binary_sensor(item[CONF_KEY], s))
+
+    events = config[CONF_EVENTS]
+    if gen := events.get(CONF_GENERATOR):
+        running = await cg.get_variable(gen[CONF_RUNNING])
+        power = await cg.get_variable(gen[CONF_POWER]) if CONF_POWER in gen else cg.nullptr
+        cg.add(var.set_generator(running, power))
+    for item in events[CONF_CONFIG]:
+        s = await cg.get_variable(item[CONF_SENSOR])
+        cg.add(var.add_config_source(item[CONF_LABEL], s))
 
     page = (Path(__file__).parent / "page.html").read_bytes()
     data = gzip.compress(page, compresslevel=9, mtime=0)

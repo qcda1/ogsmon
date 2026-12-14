@@ -56,6 +56,19 @@ main{display:grid;gap:12px;grid-template-columns:1fr}
 #nav .grow{flex:1}
 #nav.off .sd{display:none}
 #crange{font-size:13px;color:var(--dim);margin-bottom:4px}
+.row.alert{background:rgba(248,81,73,.16);border-radius:8px;padding:8px;margin:2px -8px;border-top-color:transparent}
+.row.alert .l,.row.alert .v{color:var(--bad);font-weight:650}
+.gen-on{color:var(--accent);font-weight:650}
+#events{margin:0;padding:0;list-style:none}
+#events li{display:flex;flex-wrap:wrap;column-gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+#events li:first-child{border-top:0}
+#events time{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+#events li.t1 span::before{content:"▲ ";color:var(--accent)}
+#events li.t2 span::before{content:"▼ ";color:var(--ok)}
+#events li.t0{color:var(--dim);font-size:13px}
+#events li.t3{background:rgba(248,81,73,.18);border-left:5px solid var(--bad);border-radius:6px;padding:8px 10px;margin:4px 0;color:#ff8b82;font-weight:650}
+#events li.t3 time{color:#ff8b82}
+#evmore{margin-top:8px;background:#232831;color:var(--blue);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:14px}
 footer{margin-top:16px;text-align:center;font-size:14px}
 footer a{color:var(--blue);text-decoration:none}
 </style>
@@ -110,6 +123,10 @@ footer a{color:var(--blue);text-decoration:none}
     <h2><span>CLASSIC1</span><span class="pill" id="c1_ok">…</span></h2>
     <div class="row"><span class="l">État</span><span class="v" data-t="c1_state">–</span></div>
     <div class="reason" data-t="c1_rest"></div>
+    <div class="row h" data-h="soc"><span class="l">État de charge batterie</span><span class="v"><span data-k="soc">–</span> %</span></div>
+    <div class="row"><span class="l">Génératrice (AUX1)</span><span class="v" id="gen">–</span></div>
+    <div class="row" id="auxmode"><span class="l">Mode AUX1</span><span class="v" id="auxmodev">–</span></div>
+    <div class="row" id="auxfn"><span class="l">Fonction AUX1</span><span class="v" id="auxfnv">–</span></div>
     <div class="row h" data-h="c1_p"><span class="l">Puissance</span><span class="v"><span data-k="c1_p">–</span> W</span></div>
     <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c1_vpv" data-d="1">–</span> V</span></div>
     <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c1_i" data-d="1">–</span> A</span></div>
@@ -127,6 +144,12 @@ footer a{color:var(--blue);text-decoration:none}
     <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c2_i" data-d="1">–</span> A</span></div>
     <div class="row"><span class="l">Aujourd'hui</span><span class="v"><span data-k="c2_e" data-d="1">–</span> kWh</span></div>
     <div class="row"><span class="l">Température</span><span class="v"><span data-k="c2_t" data-d="1">–</span> °C</span></div>
+  </section>
+
+  <section class="card wide">
+    <h2><span>Événements</span></h2>
+    <ul id="events"><li><span>Chargement…</span></li></ul>
+    <button id="evmore" hidden>Tout afficher</button>
   </section>
 </main>
 <footer><a href="/diag">Diagnostic et journal ›</a></footer>
@@ -149,11 +172,47 @@ function load(){
     ["c1","c2","shunt"].forEach(function(c){ var p=document.getElementById(c+"_ok"); var ok=j.b[c+"_ok"];
       if(!p||!(c+"_ok" in j.b)) return;
       p.textContent=ok?(c==="shunt"?"Reçu":"En ligne"):(c==="shunt"?"Pas de signal":"Hors ligne"); p.className="pill "+(ok?"ok":"bad"); });
+    aux(j);
+    if(j.evn!==evn){ evn=j.evn; loadEvents(); }
     var s=j.v.soc, bar=document.getElementById("socbar");
     bar.style.width=(s===null?0:Math.max(0,Math.min(100,s)))+"%";
     bar.style.background=s===null?"#2f3540":(s<25?"var(--bad)":s<50?"var(--accent)":"var(--ok)");
     tick();
   }).catch(function(){});
+}
+
+// Réglage attendu de la sortie AUX1 du CLASSIC1 (démarrage automatique de la génératrice).
+var AUX_MODE_OK=1, AUX_FN_OK=23;
+var AUX_MODES=["Off (forcée arrêtée)","Auto","On (forcée en marche)","Non défini"];
+var AUX1_FN={1:"Diversion Slow High",2:"Low Batt Disconnect",3:"Waste Not High",4:"Waste Not Low",7:"PV V On High",8:"PV V On Low",
+  13:"Toggle Test",14:"Night Light",15:"Day Light",16:"Wind Clipper",17:"Float High",18:"Float Low",19:"Vent Fan High",
+  20:"Vent Fan Low",21:"GFP Trip High",22:"SOC% High",23:"SOC% Low"};
+function dur(sec){ var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60); return h?h+" h "+("0"+m).slice(-2):m+" min"; }
+function kwh(wh){ return Math.abs(wh)<100?fmt(wh,0)+" Wh":fmt(wh/1000,1)+" kWh"; }
+function aux(j){
+  var m=j.v.aux1_mode, f=j.v.aux1_fn, g=j.gen, ge=$id("gen");
+  $id("auxmodev").textContent=m===null||m===undefined?"–":(AUX_MODES[m]||"?")+" ("+m+")";
+  $id("auxmode").className="row"+(m!==null&&m!==undefined&&m!==AUX_MODE_OK?" alert":"");
+  $id("auxfnv").textContent=f===null||f===undefined?"–":(AUX1_FN[f]||"Inconnue")+" ("+f+")";
+  $id("auxfn").className="row"+(f!==null&&f!==undefined&&f!==AUX_FN_OK?" alert":"");
+  if(!g||!j.b.c1_ok){ ge.textContent="–"; ge.className="v"; return; }
+  if(g.on){ var t=(g.t&&j.now)?" "+dur(j.now-g.t):""; ge.textContent="En marche"+t+" · ≈ "+kwh(g.wh); ge.className="v gen-on"; }
+  else { ge.textContent="Arrêtée"; ge.className="v"; }
+}
+
+var evn=null, evAll=false, evList=[];
+function pad(n){return ("0"+n).slice(-2);}
+function stamp(t){ if(!t) return "heure inconnue"; var d=new Date(t*1000);
+  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()); }
+function esc(s){ return s.replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];}); }
+function showEvents(){
+  var ul=$id("events"), list=evList.slice().reverse(), n=evAll?list.length:Math.min(list.length,12), h="";
+  for(var i=0;i<n;i++){ var e=list[i]; h+='<li class="t'+e[1]+'"><time>'+stamp(e[0])+'</time><span>'+esc(e[2])+'</span></li>'; }
+  ul.innerHTML=h||'<li><span>Aucun événement</span></li>';
+  var b=$id("evmore"); b.hidden=list.length<=n; b.textContent="Tout afficher ("+list.length+")";
+}
+function loadEvents(){
+  fetch("/events.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){ evList=j.e||[]; showEvents(); }).catch(function(){});
 }
 
 function tick(){
@@ -245,6 +304,7 @@ $("[data-h]").forEach(function(e){ e.addEventListener("click",function(){
   document.getElementById("chartcard").scrollIntoView({behavior:"smooth",block:"center"}); }); });
 document.getElementById("series").addEventListener("change",function(){hist=null;draw();loadHist();});
 window.addEventListener("resize",draw);
+$id("evmore").addEventListener("click",function(){ evAll=true; showEvents(); });
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){load();loadHist();} });
 
 load(); loadHist();

@@ -53,6 +53,12 @@ class SdLog {
   /// Plus ancienne date enregistrée (AAAAMMJJ), 0 si aucune.
   uint32_t oldest_day();
 
+  /// Ajoute du texte à la fin du journal d'événements (/sd/EVENTS.TXT). Boucle principale.
+  /// Retourne false si la carte est occupée ou en erreur (réessayer plus tard).
+  bool append_events(const std::string &text);
+  /// Lit au plus max_bytes à la fin du journal d'événements. Boucle principale.
+  bool read_events_tail(size_t max_bytes, std::string &out);
+
  protected:
   static void day_path(uint32_t t, char *buf, size_t len);
   bool write_record_(uint32_t t, const uint8_t *rec, size_t rec_len, size_t n, const std::string &keys,

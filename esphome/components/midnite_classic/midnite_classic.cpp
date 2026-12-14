@@ -4,6 +4,8 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <initializer_list>
 
 namespace esphome::midnite_classic {
@@ -18,6 +20,10 @@ void MidniteClassic::setup() {
   this->link_.begin(TAG);
   if (this->online_ != nullptr)
     this->online_->publish_state(false);
+  if (this->config_change_ != nullptr) {
+    uint32_t key = fnv1_hash(std::string("midnite_cfg_") + this->link_.host());
+    this->cfg_pref_ = global_preferences->make_preference<SavedConfig>(key, true);
+  }
 }
 
 void MidniteClassic::dump_config() {
@@ -174,7 +180,7 @@ void MidniteClassic::finish_cycle_(bool ok) {
   for (auto *s : {this->battery_voltage_, this->battery_current_, this->pv_voltage_, this->pv_current_, this->power_,
                   this->energy_today_, this->battery_temperature_, this->fet_temperature_,
                   this->pcb_temperature_, this->soc_, this->whizbang_current_, this->remaining_amp_hours_,
-                  this->shunt_temperature_}) {
+                  this->shunt_temperature_, this->aux1_mode_, this->aux1_function_}) {
     if (s != nullptr && !std::isnan(s->state))
       s->publish_state(NAN);
   }
@@ -224,6 +230,138 @@ static const char *rest_reason_text(uint16_t code) {
   }
 }
 
+static const char *aux_mode_text(uint8_t m) {
+  switch (m) {
+    case 0: return "Off (forcée arrêtée)";
+    case 1: return "Auto";
+    case 2: return "On (forcée en marche)";
+    default: return "Non défini";
+  }
+}
+
+static const char *aux1_function_text(uint8_t f) {
+  switch (f) {
+    case 1: return "Diversion Slow High";
+    case 2: return "Low Batt Disconnect";
+    case 3: return "Waste Not High";
+    case 4: return "Waste Not Low";
+    case 7: return "PV V On High";
+    case 8: return "PV V On Low";
+    case 13: return "Toggle Test";
+    case 14: return "Night Light";
+    case 15: return "Day Light";
+    case 16: return "Wind Clipper";
+    case 17: return "Float High";
+    case 18: return "Float Low";
+    case 19: return "Vent Fan High";
+    case 20: return "Vent Fan Low";
+    case 21: return "GFP Trip High";
+    case 22: return "SOC% High";
+    case 23: return "SOC% Low";
+    default: return "Inconnue";
+  }
+}
+
+static const char *aux2_function_text(uint8_t f) {
+  switch (f) {
+    case 0: return "Diversion High PWM";
+    case 1: return "Diversion Low PWM";
+    case 2: return "Waste Not High";
+    case 3: return "Waste Not Low";
+    case 6: return "Toggle Test";
+    case 7: return "PV V On High";
+    case 8: return "PV V On Low";
+    case 10: return "Wind Clipper";
+    case 11: return "Night Light";
+    case 12: return "Day Light";
+    case 13: return "Float High";
+    case 14: return "Float Low";
+    case 15: return "Entrée haute : arrêt";
+    case 16: return "Entrée basse : arrêt";
+    case 17: return "Entrée haute : Float";
+    case 18: return "WhizBang Jr";
+    default: return "Inconnue";
+  }
+}
+
+// Compare deux configurations AUX et décrit les différences en une ligne.
+static std::string describe_config_change(const uint16_t *old_regs, const uint16_t *new_regs) {
+  std::string out;
+  char buf[120];
+  auto add = [&out](const char *s) {
+    if (!out.empty())
+      out += " ; ";
+    out += s;
+  };
+  uint16_t o = old_regs[0], n = new_regs[0];
+  if (((o >> 6) & 3) != ((n >> 6) & 3)) {
+    snprintf(buf, sizeof(buf), "Aux1 mode %s → %s", aux_mode_text((o >> 6) & 3), aux_mode_text((n >> 6) & 3));
+    add(buf);
+  }
+  if ((o & 0x3F) != (n & 0x3F)) {
+    snprintf(buf, sizeof(buf), "Aux1 fonction %s (%u) → %s (%u)", aux1_function_text(o & 0x3F), o & 0x3F,
+             aux1_function_text(n & 0x3F), n & 0x3F);
+    add(buf);
+  }
+  if (((o >> 14) & 3) != ((n >> 14) & 3)) {
+    snprintf(buf, sizeof(buf), "Aux2 mode %s → %s", aux_mode_text((o >> 14) & 3), aux_mode_text((n >> 14) & 3));
+    add(buf);
+  }
+  if (((o >> 8) & 0x3F) != ((n >> 8) & 0x3F)) {
+    snprintf(buf, sizeof(buf), "Aux2 fonction %s (%u) → %s (%u)", aux2_function_text((o >> 8) & 0x3F),
+             (o >> 8) & 0x3F, aux2_function_text((n >> 8) & 0x3F), (n >> 8) & 0x3F);
+    add(buf);
+  }
+  // Autres réglages AUX : valeur brute du registre (l'unité dépend de la fonction choisie).
+  static const struct {
+    uint16_t reg;
+    const char *name;
+  } OTHERS[] = {{4166, "Aux1 seuil bas"}, {4167, "Aux1 délai"}, {4168, "Aux1 maintien"},
+                {4169, "Aux2 plage PWM"}, {4172, "Aux1 seuil haut"}};  // 4170-4171 : réservés
+  for (const auto &r : OTHERS) {
+    size_t i = r.reg - 4165;
+    if (old_regs[i] != new_regs[i]) {
+      snprintf(buf, sizeof(buf), "%s (reg. %u) %u → %u", r.name, r.reg, old_regs[i], new_regs[i]);
+      add(buf);
+    }
+  }
+  return out;
+}
+
+void MidniteClassic::check_config_() {
+  if (this->config_change_ == nullptr)
+    return;
+  SavedConfig now{};
+  for (size_t i = 0; i < CFG_REGS; i++)
+    now.regs[i] = this->reg_(4, i);
+  now.regs[4170 - 4165] = now.regs[4171 - 4165] = 0;  // réservés : ignorés
+  if (!this->cfg_known_) {
+    // Première lecture depuis le démarrage : comparer avec la dernière configuration connue.
+    this->cfg_known_ = true;
+    SavedConfig old{};
+    bool had = this->cfg_pref_.load(&old);
+    this->cfg_ = now;
+    if (!had) {
+      this->cfg_pref_.save(&this->cfg_);
+      return;
+    }
+    if (memcmp(old.regs, now.regs, sizeof(now.regs)) == 0)
+      return;
+    std::string d = describe_config_change(old.regs, now.regs);
+    ESP_LOGW(TAG, "%s : configuration modifiée (pendant l'arrêt) : %s", this->link_.host(), d.c_str());
+    this->cfg_pref_.save(&this->cfg_);
+    this->config_change_->publish_state(d);
+    return;
+  }
+  if (memcmp(this->cfg_.regs, now.regs, sizeof(now.regs)) == 0)
+    return;
+  std::string d = describe_config_change(this->cfg_.regs, now.regs);
+  ESP_LOGW(TAG, "%s : configuration modifiée : %s", this->link_.host(), d.c_str());
+  this->cfg_ = now;
+  this->cfg_pref_.save(&this->cfg_);
+  this->config_change_->publish_state(d);
+}
+
 static void pub(sensor::Sensor *s, float v) {
   if (s != nullptr)
     s->publish_state(v);
@@ -263,6 +401,14 @@ void MidniteClassic::publish_all_() {
   pub(this->soc_, r1(4373));
   pub(this->remaining_amp_hours_, r1(4377));
   pub(this->total_amp_hours_, r1(4381));
+
+  // Sorties AUX : réglage (registre 4165) et état réel (InfoFlags, registre 4130, bit 14).
+  uint16_t aux = this->reg_(4, 0);
+  pub(this->aux1_mode_, (aux & 0xC0) >> 6);
+  pub(this->aux1_function_, aux & 0x3F);
+  if (this->aux1_ != nullptr)
+    this->aux1_->publish_state((r0(4130) & 0x4000) != 0);
+  this->check_config_();
 
   if (this->charge_stage_ != nullptr)
     this->charge_stage_->publish_state(charge_stage_text(stage));

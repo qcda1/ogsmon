@@ -46,6 +46,28 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
   totale, énergie du jour, courant batterie au shunt, Ah restants.
 - **CLASSIC1 / CLASSIC2 :** état (Repos, Charge, Absorption, Entretien…), puissance,
   tension PV, courant de charge, énergie du jour, température, raison du repos.
+- **CLASSIC1 seulement :** état de charge, génératrice (sortie AUX1 : en marche
+  depuis combien de temps, énergie estimée), mode et fonction AUX1 (registre 4165).
+  Mode attendu 1 (Auto), fonction attendue 23 (SOC% Low) : sinon la ligne est en rouge
+  (valeurs attendues dans `page.html`, `AUX_MODE_OK` et `AUX_FN_OK`).
+- **Événements (bas de la page) :** démarrage du moniteur, démarrage et arrêt de la
+  génératrice, changements de configuration AUX des Classic (en rouge).
+
+## Génératrice et événements
+
+- **Marche/arrêt :** bit « Aux1 State On » (0x4000) du registre 4130 (InfoFlags) du
+  CLASSIC1, lu aux 10 s.
+- **Énergie à l'arrêt :** puissance estimée fournie à la batterie =
+  batterie (courant WhizBang Jr × tension) − solaire + consommation (SmartShunt),
+  intégrée pendant la marche. C'est une estimation : elle suppose que le chargeur
+  de la génératrice est branché directement sur la batterie (pas derrière le SmartShunt).
+- **Configuration :** registres 4165-4172 (fonctions et seuils AUX1/AUX2). La dernière
+  configuration connue est gardée en flash : un changement fait pendant que l'ESP32
+  était éteint est aussi signalé au démarrage.
+- **Journal :** les 40 derniers événements en mémoire (`/events.json`), tous dans
+  `EVENTS.TXT` sur la carte SD (une ligne par événement : heure UTC, type, texte).
+  L'état de la génératrice est gardé en flash : un redémarrage du moniteur pendant
+  une marche ne coupe pas le calcul.
 
 ## SmartShunt (étape 2)
 
@@ -75,7 +97,8 @@ page pour choisir le réseau et entrer le mot de passe.
 ## Composant `midnite_classic`
 
 Dans `components/midnite_classic/`. Il lit à chaque cycle les registres 4101-4144,
-4361-4382 (WhizBang Jr), 4210-4213 (nom) et 4275 (raison du repos), avec le
+4361-4382 (WhizBang Jr), 4210-4213 (nom), 4275 (raison du repos) et 4165-4172
+(configuration AUX), avec le
 décodage du dépôt qcda1/MidniteClassic. Il ouvre une connexion par cycle puis la
 ferme, pour laisser la place aux autres clients du Classic. Après trois cycles ratés,
 les valeurs passent à « inconnu » et « CLASSICx joignable » passe à OFF.

@@ -26,13 +26,17 @@ sensor:
     remaining_amp_hours: {name: AhRest}
     total_amp_hours: {name: AhTot}
     shunt_temperature: {name: Tshunt}
+    aux1_mode: {name: Aux1Mode}
+    aux1_function: {name: Aux1Fn}
 text_sensor:
   - platform: midnite_classic
     midnite_classic_id: classic1
     charge_stage: {name: Etat}
     rest_reason: {name: Repos}
     name: {name: Nom}
+    config_change: {name: Config}
 binary_sensor:
   - platform: midnite_classic
     midnite_classic_id: classic1
     online: {name: Joignable}
+    aux1: {name: Aux1}

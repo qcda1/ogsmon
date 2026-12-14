@@ -25,6 +25,7 @@ namespace esphome::chalet_page {
 static const char *const TAG = "chalet_page.sd";
 static const char *const MOUNT = "/sd";
 static const char *const DIR_PATH = "/sd/H";
+static const char *const EVENTS_PATH = "/sd/EVENTS.TXT";
 static constexpr int16_t NONE = INT16_MIN;
 
 const char *SdLog::status() const {
@@ -258,6 +259,45 @@ bool SdLog::query(const char *key, uint32_t from, uint32_t to, uint32_t step, st
       snprintf(num, sizeof(num), "%ld", lroundf(sum[b] / cnt[b]));
       out += num;
     }
+  }
+  return true;
+}
+
+bool SdLog::append_events(const std::string &text) {
+  if (!this->mounted_)
+    return false;
+  std::unique_lock<std::mutex> guard(this->lock_, std::try_to_lock);
+  if (!guard.owns_lock())
+    return false;
+  FILE *f = fopen(EVENTS_PATH, "ab");
+  if (f == nullptr) {
+    ESP_LOGW(TAG, "Journal d'événements : ouverture impossible");
+    return false;
+  }
+  bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
+  ok = (fclose(f) == 0) && ok;
+  return ok;
+}
+
+bool SdLog::read_events_tail(size_t max_bytes, std::string &out) {
+  if (!this->mounted_)
+    return false;
+  std::lock_guard<std::mutex> guard(this->lock_);
+  FILE *f = fopen(EVENTS_PATH, "rb");
+  if (f == nullptr)
+    return true;  // pas encore d'événement
+  fseek(f, 0, SEEK_END);
+  long size = ftell(f);
+  long start = size > (long) max_bytes ? size - (long) max_bytes : 0;
+  fseek(f, start, SEEK_SET);
+  out.resize(size - start);
+  size_t got = fread(&out[0], 1, out.size(), f);
+  out.resize(got);
+  fclose(f);
+  if (start > 0) {
+    // Retirer la première ligne, coupée.
+    size_t nl = out.find('\n');
+    out.erase(0, nl == std::string::npos ? out.size() : nl + 1);
   }
   return true;
 }

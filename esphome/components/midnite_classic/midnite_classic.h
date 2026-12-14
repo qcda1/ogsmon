@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/socket/tcp_client_link.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
@@ -23,6 +24,7 @@ static constexpr RegisterBlock BLOCKS[] = {
     {4360, 22},  // registres 4361-4382 : WhizBang Jr (SOC, courant shunt, Ah)
     {4209, 4},   // registres 4210-4213 : nom de l'appareil
     {4274, 1},   // registre 4275 : raison du repos
+    {4164, 8},   // registres 4165-4172 : configuration des sorties AUX1 et AUX2
 };
 static constexpr size_t NUM_BLOCKS = sizeof(BLOCKS) / sizeof(BLOCKS[0]);
 static constexpr size_t MAX_REGS = 44;
@@ -60,6 +62,10 @@ class MidniteClassic : public PollingComponent {
   void set_rest_reason_text_sensor(text_sensor::TextSensor *s) { this->rest_reason_ = s; }
   void set_name_text_sensor(text_sensor::TextSensor *s) { this->name_ = s; }
   void set_online_binary_sensor(binary_sensor::BinarySensor *s) { this->online_ = s; }
+  void set_aux1_binary_sensor(binary_sensor::BinarySensor *s) { this->aux1_ = s; }
+  void set_aux1_mode_sensor(sensor::Sensor *s) { this->aux1_mode_ = s; }
+  void set_aux1_function_sensor(sensor::Sensor *s) { this->aux1_function_ = s; }
+  void set_config_change_text_sensor(text_sensor::TextSensor *s) { this->config_change_ = s; }
 
   void setup() override;
   void loop() override;
@@ -77,6 +83,17 @@ class MidniteClassic : public PollingComponent {
   void finish_cycle_(bool ok);
   void publish_all_();
   uint16_t reg_(size_t block, size_t index) const { return this->regs_[block][index]; }
+  void check_config_();
+
+  // Configuration AUX (registres 4165-4172) gardée en flash pour voir aussi
+  // les changements faits pendant que l'ESP32 était éteint.
+  static constexpr size_t CFG_REGS = 8;
+  struct SavedConfig {
+    uint16_t regs[CFG_REGS];
+  };
+  ESPPreferenceObject cfg_pref_;
+  SavedConfig cfg_{};
+  bool cfg_known_{false};
 
   ClassicLink link_;
   State state_{State::IDLE};
@@ -110,6 +127,10 @@ class MidniteClassic : public PollingComponent {
   text_sensor::TextSensor *rest_reason_{nullptr};
   text_sensor::TextSensor *name_{nullptr};
   binary_sensor::BinarySensor *online_{nullptr};
+  binary_sensor::BinarySensor *aux1_{nullptr};
+  sensor::Sensor *aux1_mode_{nullptr};
+  sensor::Sensor *aux1_function_{nullptr};
+  text_sensor::TextSensor *config_change_{nullptr};
 };
 
 }  // namespace esphome::midnite_classic

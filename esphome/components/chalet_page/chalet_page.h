@@ -2,6 +2,7 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
@@ -9,6 +10,8 @@
 #include "sd_log.h"
 
 #include <cstdint>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -39,6 +42,21 @@ struct SensorEntry {
   History *history;  // nullptr sans historique
 };
 
+// Événement du journal affiché au bas de la page (gardé sur la carte SD).
+enum EventType : uint8_t {
+  EV_INFO = 0,       // démarrage du moniteur, etc.
+  EV_GEN_START = 1,  // démarrage de la génératrice
+  EV_GEN_STOP = 2,   // arrêt de la génératrice (avec l'énergie estimée)
+  EV_CONFIG = 3,     // changement de configuration (en rouge)
+};
+struct Event {
+  uint32_t t;   // heure UTC, 0 tant qu'elle est inconnue
+  uint32_t ms;  // millis() au moment de l'événement, pour dater après coup
+  uint8_t type;
+  std::string text;
+};
+static constexpr size_t MAX_EVENTS = 40;
+
 class ChaletPage : public Component, public AsyncWebHandler {
  public:
   explicit ChaletPage(web_server_base::WebServerBase *base) : base_(base) {}
@@ -49,6 +67,14 @@ class ChaletPage : public Component, public AsyncWebHandler {
   void add_sensor(const char *key, sensor::Sensor *s, bool history);
   void add_text_sensor(const char *key, text_sensor::TextSensor *s) { this->texts_.push_back({key, s}); }
   void add_binary_sensor(const char *key, binary_sensor::BinarySensor *s) { this->binaries_.push_back({key, s}); }
+  /// Génératrice : marche/arrêt (sortie AUX1) et puissance estimée fournie à la batterie (W).
+  void set_generator(binary_sensor::BinarySensor *running, sensor::Sensor *power) {
+    this->gen_running_ = running;
+    this->gen_power_ = power;
+  }
+  /// Chaque texte publié par ce capteur devient un événement « configuration modifiée » (rouge).
+  void add_config_source(const char *label, text_sensor::TextSensor *s);
+  void add_event(uint8_t type, const std::string &text);
 #ifdef USE_CHALET_SD
   void set_sd(int cs, int clk, int mosi, int miso, int freq_khz, uint32_t interval_ms, uint32_t retention_days) {
     this->sd_ = new SdLog();  // NOLINT(cppcoreguidelines-owning-memory)
@@ -73,6 +99,12 @@ class ChaletPage : public Component, public AsyncWebHandler {
   void send_history_(AsyncWebServerRequest *request);
   void set_time_(AsyncWebServerRequest *request);
   static uint32_t now_epoch();
+  void send_events_(AsyncWebServerRequest *request);
+  void events_tick_();
+  void gen_tick_();
+  void gen_save_();
+  std::string gen_stop_text_(bool while_off);
+  void load_events_();
 #ifdef USE_CHALET_SD
   void sd_tick_();
   SdLog *sd_{nullptr};
@@ -91,6 +123,30 @@ class ChaletPage : public Component, public AsyncWebHandler {
   std::vector<SensorEntry> sensors_;
   std::vector<std::pair<const char *, text_sensor::TextSensor *>> texts_;
   std::vector<std::pair<const char *, binary_sensor::BinarySensor *>> binaries_;
+
+  // Journal d'événements (les derniers en mémoire, tous sur la carte SD).
+  std::deque<Event> events_;
+  size_t ev_unwritten_{0};  // les N derniers ne sont pas encore sur la carte
+  bool ev_loaded_{false};   // journal de la carte déjà relu
+  uint32_t ev_seq_{0};      // change à chaque modification (la page recharge la liste)
+  std::mutex ev_lock_;
+
+  // Génératrice
+  struct GenSaved {
+    uint32_t running;
+    uint32_t start;
+    float wh;
+  };
+  binary_sensor::BinarySensor *gen_running_{nullptr};
+  sensor::Sensor *gen_power_{nullptr};
+  ESPPreferenceObject gen_pref_;
+  bool gen_known_{false};
+  bool gen_on_{false};
+  uint32_t gen_start_{0};     // heure UTC du démarrage (0 = inconnue)
+  uint32_t gen_start_ms_{0};  // millis() du démarrage (0 = avant le redémarrage du moniteur)
+  uint32_t gen_last_ms_{0};
+  uint32_t gen_last_save_ms_{0};
+  double gen_wh_{0};
 };
 
 }  // namespace esphome::chalet_page

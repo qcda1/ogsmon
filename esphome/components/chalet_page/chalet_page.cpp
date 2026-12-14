@@ -2,6 +2,7 @@
 
 #include "esphome/core/application.h"
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #ifdef USE_CAPTIVE_PORTAL
 #include "esphome/components/captive_portal/captive_portal.h"
@@ -55,6 +56,11 @@ void ChaletPage::setup() {
   this->base_->add_handler(this);
   this->last_push_ms_ = millis();
   this->set_interval("history", this->interval_ms_, [this]() { this->push_history_(); });
+  if (this->gen_running_ != nullptr)
+    this->gen_pref_ = global_preferences->make_preference<GenSaved>(fnv1_hash("chalet_gen"), true);
+  this->gen_last_ms_ = millis();
+  this->add_event(EV_INFO, "Démarrage du moniteur");
+  this->set_interval("events", 1000, [this]() { this->events_tick_(); });
 #ifdef USE_CHALET_SD
   if (this->sd_ != nullptr) {
     for (auto &e : this->sensors_) {
@@ -64,8 +70,10 @@ void ChaletPage::setup() {
         this->sd_keys_ += ',';
       this->sd_keys_ += e.key;
     }
-    if (this->sd_->mount())
+    if (this->sd_->mount()) {
       this->oldest_day_ = this->sd_->oldest_day();
+      this->load_events_();
+    }
     this->set_interval("sd", this->sd_interval_ms_, [this]() { this->sd_tick_(); });
   }
 #endif
@@ -102,6 +110,7 @@ void ChaletPage::sd_tick_() {
     if (!this->sd_->mount())
       return;
     this->oldest_day_ = this->sd_->oldest_day();
+    this->load_events_();
   }
   uint32_t now = now_epoch();
   if (now == 0)
@@ -164,7 +173,7 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
   }
   return url_is(url.c_str(), url.size(), "/data.json") ||
          url_is(url.c_str(), url.size(), "/history.json") || url_is(url.c_str(), url.size(), "/diag") ||
-         url_is(url.c_str(), url.size(), "/settime");
+         url_is(url.c_str(), url.size(), "/settime") || url_is(url.c_str(), url.size(), "/events.json");
 }
 
 void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
@@ -174,6 +183,8 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
     this->send_data_(request);
   } else if (url_is(url.c_str(), url.size(), "/history.json")) {
     this->send_history_(request);
+  } else if (url_is(url.c_str(), url.size(), "/events.json")) {
+    this->send_events_(request);
   } else if (url_is(url.c_str(), url.size(), "/settime")) {
     this->set_time_(request);
   } else if (url_is(url.c_str(), url.size(), "/diag")) {
@@ -257,9 +268,15 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
     oldest = this->oldest_day_;
   }
 #endif
-  char tail[128];
-  snprintf(tail, sizeof(tail), "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u}", (unsigned) (millis() / 1000),
-           (unsigned) now_epoch(), sd, oldest);
+  // Génératrice : en marche, heure du démarrage, énergie estimée depuis le démarrage.
+  char gen[80] = "null";
+  if (this->gen_running_ != nullptr && this->gen_known_) {
+    snprintf(gen, sizeof(gen), "{\"on\":%s,\"t\":%u,\"wh\":%.0f}", this->gen_on_ ? "true" : "false",
+             (unsigned) this->gen_start_, this->gen_wh_);
+  }
+  char tail[224];
+  snprintf(tail, sizeof(tail), "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u,\"gen\":%s,\"evn\":%u}",
+           (unsigned) (millis() / 1000), (unsigned) now_epoch(), sd, oldest, gen, (unsigned) this->ev_seq_);
   out += tail;
   request->send(200, "application/json", out.c_str());
 }
