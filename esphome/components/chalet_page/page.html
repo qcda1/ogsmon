@@ -248,7 +248,8 @@ var $id=function(i){return document.getElementById(i)};
 function loadHist(){
   var key=$id("series").value, my=++req, url="/history.json?k="+key;
   if(sd){ var end=endT||Date.now(), from=Math.floor((end-rangeH*3600000)/1000), to=Math.floor(end/1000);
-    var n=Math.min(1200,Math.max(200,Math.round(($id("chart").clientWidth||360)*2)));
+    // 12 h : chaque lecture de 30 s ; 24 h : moyennes de 1 min ; 7 jours : moyennes de 10 min.
+    var n=rangeH<=12?rangeH*120:rangeH<=24?rangeH*60:rangeH*6;
     url+="&from="+from+"&to="+to+"&n="+n; }
   fetch(url,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(my!==req||j.key!==$id("series").value) return;

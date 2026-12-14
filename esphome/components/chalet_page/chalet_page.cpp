@@ -351,6 +351,9 @@ void ChaletPage::send_history_(AsyncWebServerRequest *request) {
     uint32_t base = this->sd_interval_ms_ / 1000;
     uint32_t step = std::max(base, (to - from + npts - 1) / npts);
     step = (step + base - 1) / base * base;  // multiple de l'intervalle d'enregistrement
+    // Groupes alignés sur l'horloge : une même période donne toujours la même moyenne,
+    // quel que soit le moment où on regarde.
+    from -= from % step;
     std::string out;
     char head[160];
     snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%g,\"data\":[", entry->key,
