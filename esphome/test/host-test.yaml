@@ -42,3 +42,4 @@ binary_sensor:
     midnite_classic_id: classic1
     online: {name: Joignable}
     aux1: {name: Aux1}
+    whizbang_jr: {name: WBJr}

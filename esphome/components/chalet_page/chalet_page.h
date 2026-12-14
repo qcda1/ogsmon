@@ -9,8 +9,12 @@
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "sd_log.h"
 
+#include <array>
+#include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -58,6 +62,21 @@ struct Event {
 };
 static constexpr size_t MAX_EVENTS = 40;
 
+// Réglages modifiables par la page /reglages, gardés en flash (sans ESPHome ni recompilation).
+struct Settings {
+  uint32_t version;
+  char classic1[40];     // adresse du CLASSIC1
+  char classic2[40];     // adresse du CLASSIC2, vide = absent
+  uint8_t mac[6];        // SmartShunt, tout à 0 = absent
+  uint8_t key[16];       // clé de chiffrement du SmartShunt
+  uint8_t aux_fn;        // fonction AUX1 attendue : 23 = génératrice, 0 = pas de génératrice
+  uint8_t pad;
+  uint16_t capacity_ah;  // capacité de la batterie (Ah), 0 = inconnue
+};
+static constexpr uint32_t SETTINGS_VERSION = 1;
+using HostCallback = std::function<void(const std::string &)>;
+using ShuntCallback = std::function<void(uint64_t, const std::array<uint8_t, 16> &)>;
+
 class ChaletPage : public Component, public AsyncWebHandler {
  public:
   explicit ChaletPage(web_server_base::WebServerBase *base) : base_(base) {}
@@ -76,6 +95,19 @@ class ChaletPage : public Component, public AsyncWebHandler {
   /// Chaque texte publié par ce capteur devient un événement « configuration modifiée » (rouge).
   void add_config_source(const char *label, text_sensor::TextSensor *s);
   void add_event(uint8_t type, const std::string &text);
+  // Valeurs par défaut des réglages (YAML) et façon de les appliquer aux appareils.
+  void set_default_classic(int n, const char *host) {
+    snprintf(n == 1 ? this->settings_.classic1 : this->settings_.classic2, sizeof(this->settings_.classic1), "%s", host);
+  }
+  void set_default_smartshunt(uint64_t mac, const std::array<uint8_t, 16> &key) {
+    for (int i = 0; i < 6; i++)
+      this->settings_.mac[i] = mac >> (8 * (5 - i));
+    memcpy(this->settings_.key, key.data(), 16);
+  }
+  void set_default_generator(bool on) { this->settings_.aux_fn = on ? 23 : 0; }
+  void set_default_capacity(uint16_t ah) { this->settings_.capacity_ah = ah; }
+  void set_classic_callback(int n, HostCallback cb) { (n == 1 ? this->apply_c1_ : this->apply_c2_) = std::move(cb); }
+  void set_smartshunt_callback(ShuntCallback cb) { this->apply_shunt_ = std::move(cb); }
 #ifdef USE_CHALET_SD
   void set_sd(int cs, int clk, int mosi, int miso, int freq_khz, uint32_t interval_ms, uint32_t retention_days) {
     this->sd_ = new SdLog();  // NOLINT(cppcoreguidelines-owning-memory)
@@ -106,6 +138,10 @@ class ChaletPage : public Component, public AsyncWebHandler {
   void gen_save_();
   std::string gen_stop_text_(bool while_off);
   void load_events_();
+  void load_settings_();
+  void send_settings_(AsyncWebServerRequest *request);
+  void save_settings_(AsyncWebServerRequest *request);
+  bool shunt_enabled_() const;
 #ifdef USE_CHALET_SD
   void sd_tick_();
   SdLog *sd_{nullptr};
@@ -124,6 +160,11 @@ class ChaletPage : public Component, public AsyncWebHandler {
   std::vector<SensorEntry> sensors_;
   std::vector<std::pair<const char *, text_sensor::TextSensor *>> texts_;
   std::vector<std::pair<const char *, binary_sensor::BinarySensor *>> binaries_;
+
+  Settings settings_{SETTINGS_VERSION, "", "", {}, {}, 23, 0, 0};
+  ESPPreferenceObject settings_pref_;
+  HostCallback apply_c1_, apply_c2_;
+  ShuntCallback apply_shunt_;
 
   // Journal d'événements (les derniers en mémoire, tous sur la carte SD).
   std::deque<Event> events_;

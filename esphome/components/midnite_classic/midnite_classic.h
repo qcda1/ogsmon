@@ -38,7 +38,14 @@ class ClassicLink : public socket::TcpClientLink {
 
 class MidniteClassic : public PollingComponent {
  public:
-  void set_host(const char *host) { this->link_.set_host(host); }
+  void set_host(const char *host) { this->set_host_string(host); }
+  /// Adresse du Classic ; vide = pas de Classic (rien n'est lu ni publié).
+  /// Peut être appelée avant setup() (réglages gardés en flash).
+  void set_host_string(const std::string &host) {
+    this->host_ = host;
+    this->link_.set_host(this->host_.c_str());
+  }
+  bool enabled() const { return !this->host_.empty(); }
   void set_port(uint16_t port) { this->link_.set_port(port); }
   void set_unit_id(uint8_t id) { this->unit_id_ = id; }
   void set_timeout(uint32_t ms) { this->timeout_ms_ = ms; }
@@ -63,6 +70,7 @@ class MidniteClassic : public PollingComponent {
   void set_name_text_sensor(text_sensor::TextSensor *s) { this->name_ = s; }
   void set_online_binary_sensor(binary_sensor::BinarySensor *s) { this->online_ = s; }
   void set_aux1_binary_sensor(binary_sensor::BinarySensor *s) { this->aux1_ = s; }
+  void set_whizbang_jr_binary_sensor(binary_sensor::BinarySensor *s) { this->whizbang_jr_ = s; }
   void set_aux1_mode_sensor(sensor::Sensor *s) { this->aux1_mode_ = s; }
   void set_aux1_function_sensor(sensor::Sensor *s) { this->aux1_function_ = s; }
   void set_aux1_low_sensor(sensor::Sensor *s) { this->aux1_low_ = s; }
@@ -131,6 +139,8 @@ class MidniteClassic : public PollingComponent {
   text_sensor::TextSensor *name_{nullptr};
   binary_sensor::BinarySensor *online_{nullptr};
   binary_sensor::BinarySensor *aux1_{nullptr};
+  binary_sensor::BinarySensor *whizbang_jr_{nullptr};
+  std::string host_;
   sensor::Sensor *aux1_mode_{nullptr};
   sensor::Sensor *aux1_function_{nullptr};
   sensor::Sensor *aux1_low_{nullptr};

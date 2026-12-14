@@ -140,9 +140,13 @@ static std::string energy_text(double wh) {
 }
 
 std::string ChaletPage::gen_stop_text_(bool while_off) {
-  std::string out = "Arrêt de la génératrice – " + energy_text(this->gen_wh_);
+  // Sans mesure de la batterie (pas de WhizBang Jr), pas d'énergie affichée.
+  std::string out = "Arrêt de la génératrice";
+  if (!std::isnan(this->gen_wh_))
+    out += " – " + energy_text(this->gen_wh_);
   if (while_off) {
-    out += " (arrêtée pendant que le moniteur était éteint : énergie partielle)";
+    out += std::isnan(this->gen_wh_) ? " (pendant que le moniteur était éteint)"
+                                     : " (arrêtée pendant que le moniteur était éteint : énergie partielle)";
     return out;
   }
   uint32_t now = now_epoch(), dur = 0;
@@ -195,7 +199,7 @@ void ChaletPage::gen_tick_() {
       } else {
         this->gen_start_ = now_epoch();
         this->gen_start_ms_ = now_ms;
-        this->gen_wh_ = 0;
+        this->gen_wh_ = NAN;
         this->add_event(EV_GEN_START, "Démarrage de la génératrice (déjà en marche au démarrage du moniteur)");
       }
     } else if (had) {
@@ -215,7 +219,7 @@ void ChaletPage::gen_tick_() {
     if (on) {
       this->gen_start_ = now_epoch();
       this->gen_start_ms_ = now_ms;
-      this->gen_wh_ = 0;
+      this->gen_wh_ = NAN;
       this->add_event(EV_GEN_START, "Démarrage de la génératrice");
     } else {
       this->add_event(EV_GEN_STOP, this->gen_stop_text_(false));
@@ -232,8 +236,11 @@ void ChaletPage::gen_tick_() {
     if (now != 0)
       this->gen_start_ = now - (now_ms - this->gen_start_ms_) / 1000;
   }
-  if (this->gen_power_ != nullptr && this->gen_power_->has_state() && !std::isnan(this->gen_power_->state))
+  if (this->gen_power_ != nullptr && this->gen_power_->has_state() && !std::isnan(this->gen_power_->state)) {
+    if (std::isnan(this->gen_wh_))
+      this->gen_wh_ = 0;
     this->gen_wh_ += this->gen_power_->state * std::min<uint32_t>(dt, 30000) / 3600000.0;
+  }
   if (now_ms - this->gen_last_save_ms_ > 5 * 60 * 1000)
     this->gen_save_();
 }

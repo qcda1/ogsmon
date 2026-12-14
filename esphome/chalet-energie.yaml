@@ -7,9 +7,12 @@
 # configurée), l'appareil ouvre son propre réseau « Chalet-Energie » ; s'y
 # connecter avec un téléphone affiche une page pour choisir le Wi-Fi.
 
+# Les réglages ci-dessous sont des valeurs par défaut : la page « Réglages »
+# (http://chalet-energie.local/reglages) les remplace sans recompiler.
 substitutions:
   classic1_ip: 192.168.20.10   # Classic primaire, avec le WhizBang Jr (SOC)
-  classic2_ip: 192.168.20.12
+  classic2_ip: 192.168.20.12   # "" s'il n'y a pas de CLASSIC2
+  capacite_batterie_ah: "0"    # capacité totale de la batterie (Ah), 0 = inconnue
 
 esphome:
   name: chalet-energie
@@ -126,6 +129,15 @@ chalet_page:
     - {key: c1_ok, sensor: c1_ok}
     - {key: c2_ok, sensor: c2_ok}
     - {key: aux1,  sensor: c1_aux1}
+    - {key: wbjr,  sensor: c1_wbjr}
+  # Réglages par défaut (remplacés par la page /reglages, gardés en flash).
+  settings:
+    classic1: {id: classic1, host: "${classic1_ip}"}
+    classic2: {id: classic2, host: "${classic2_ip}"}
+    # MAC vide ou 00:00:00:00:00:00 = pas de SmartShunt
+    smartshunt: {id: shunt, mac: !secret smartshunt_mac, key: !secret smartshunt_key}
+    generator: true            # génératrice sur AUX1 du CLASSIC1 (fonction 23 attendue)
+    battery_capacity: ${capacite_batterie_ah}
   # Journal au bas de la page (gardé sur la carte SD) : démarrages et arrêts de la
   # génératrice (sortie AUX1 du CLASSIC1) et changements de configuration (en rouge).
   events:
@@ -142,17 +154,17 @@ esp32_ble_tracker:
   scan_parameters:
     active: false      # l'instant readout n'a besoin que des annonces passives
 
+# Adresse et clé réelles : réglages de chalet_page (page /reglages).
 victron_ble:
   - id: shunt
-    mac_address: !secret smartshunt_mac
-    bindkey: !secret smartshunt_key
+    mac_address: "00:00:00:00:00:00"
+    bindkey: "00000000000000000000000000000000"
 
 midnite_classic:
+  # Adresses : réglages de chalet_page (page /reglages).
   - id: classic1
-    host: ${classic1_ip}
     update_interval: 10s
   - id: classic2
-    host: ${classic2_ip}
     update_interval: 10s
 
 sensor:
@@ -375,6 +387,11 @@ binary_sensor:
     online:
       name: CLASSIC1 joignable
       id: c1_ok
+      web_server: {sorting_group_id: grp_diag}
+    whizbang_jr:
+      name: CLASSIC1 WhizBang Jr présent
+      id: c1_wbjr
+      entity_category: diagnostic
       web_server: {sorting_group_id: grp_diag}
     aux1:
       name: Génératrice (sortie AUX1)

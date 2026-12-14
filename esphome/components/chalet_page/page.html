@@ -59,6 +59,8 @@ main{display:grid;gap:12px;grid-template-columns:1fr}
 .row.alert{background:rgba(248,81,73,.16);border-radius:8px;padding:8px;margin:2px -8px;border-top-color:transparent}
 .row.alert .l,.row.alert .v{color:var(--bad);font-weight:650}
 .gen-on{color:var(--accent);font-weight:650}
+.hide{display:none!important}
+#socv.absent{font-size:26px;color:var(--dim);padding:10px 0}
 #events{margin:0;padding:0 4px 0 0;list-style:none;max-height:560px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #events li{display:flex;flex-wrap:wrap;column-gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 #events li:first-child{border-top:0}
@@ -80,8 +82,8 @@ footer a{color:var(--blue);text-decoration:none}
     <h2>Ensemble</h2>
     <div class="hero">
       <div class="tile big h" data-h="soc"><div class="l">État de charge batterie</div>
-        <div class="v"><span data-k="soc">–</span><small>%</small></div><div class="bar"><i id="socbar"></i></div>
-        <div class="sub"><span data-k="ah">–</span> Ah restants</div></div>
+        <div class="v" id="socv"><span data-k="soc">–</span><small>%</small></div><div class="bar"><i id="socbar"></i></div>
+        <div class="sub"><span data-k="ah" id="ahv">–</span> Ah restants</div></div>
       <div class="tile h" data-h="ptot"><div class="l">Solaire</div><div class="v"><span data-k="ptot">–</span><small>W</small></div></div>
       <div class="tile h" data-h="load_p"><div class="l">Consommation</div><div class="v"><span data-k="load_p">–</span><small>W</small></div></div>
       <div class="tile"><div class="l">Solaire aujourd'hui</div><div class="v"><span data-k="etot" data-d="1">–</span><small>kWh</small></div></div>
@@ -112,7 +114,7 @@ footer a{color:var(--blue);text-decoration:none}
     <div id="chartinfo"><span id="cmin"></span><span id="cmax"></span></div>
   </section>
 
-  <section class="card wide">
+  <section class="card wide" id="shuntcard">
     <h2><span>Charges (SmartShunt)</span><span class="pill" id="shunt_ok">…</span></h2>
     <div class="row h" data-h="load_p"><span class="l">Consommation</span><span class="v"><span data-k="load_p">–</span> W</span></div>
     <div class="row"><span class="l">Courant</span><span class="v"><span data-k="load_i" data-d="1">–</span> A</span></div>
@@ -123,11 +125,11 @@ footer a{color:var(--blue);text-decoration:none}
     <h2><span>CLASSIC1</span><span class="pill" id="c1_ok">…</span></h2>
     <div class="row"><span class="l">État</span><span class="v" data-t="c1_state">–</span></div>
     <div class="reason" data-t="c1_rest"></div>
-    <div class="row h" data-h="soc"><span class="l">État de charge batterie</span><span class="v"><span data-k="soc">–</span> %</span></div>
-    <div class="row"><span class="l">Génératrice (AUX1)</span><span class="v" id="gen">–</span></div>
-    <div class="row" id="auxmode"><span class="l">Mode AUX1</span><span class="v" id="auxmodev">–</span></div>
-    <div class="row" id="auxfn"><span class="l">Fonction AUX1</span><span class="v" id="auxfnv">–</span></div>
-    <div class="row"><span class="l">Seuils bas, haut</span><span class="v" id="auxth">–</span></div>
+    <div class="row h" data-h="soc"><span class="l">État de charge batterie</span><span class="v" id="socrow"><span data-k="soc">–</span> %</span></div>
+    <div class="row gen"><span class="l">Génératrice (AUX1)</span><span class="v" id="gen">–</span></div>
+    <div class="row gen" id="auxmode"><span class="l">Mode AUX1</span><span class="v" id="auxmodev">–</span></div>
+    <div class="row gen" id="auxfn"><span class="l">Fonction AUX1</span><span class="v" id="auxfnv">–</span></div>
+    <div class="row gen" id="auxthr"><span class="l">Seuils bas, haut</span><span class="v" id="auxth">–</span></div>
     <div class="row h" data-h="c1_p"><span class="l">Puissance</span><span class="v"><span data-k="c1_p">–</span> W</span></div>
     <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c1_vpv" data-d="1">–</span> V</span></div>
     <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c1_i" data-d="1">–</span> A</span></div>
@@ -136,7 +138,7 @@ footer a{color:var(--blue);text-decoration:none}
     <div class="row"><span class="l">Température</span><span class="v"><span data-k="c1_t" data-d="1">–</span> °C</span></div>
   </section>
 
-  <section class="card" data-c="c2">
+  <section class="card" data-c="c2" id="c2card">
     <h2><span>CLASSIC2</span><span class="pill" id="c2_ok">…</span></h2>
     <div class="row"><span class="l">État</span><span class="v" data-t="c2_state">–</span></div>
     <div class="reason" data-t="c2_rest"></div>
@@ -152,7 +154,7 @@ footer a{color:var(--blue);text-decoration:none}
     <ul id="events"><li><span>Chargement…</span></li></ul>
   </section>
 </main>
-<footer><a href="/diag">Diagnostic et journal ›</a></footer>
+<footer><a href="/reglages">Réglages ›</a> &nbsp;·&nbsp; <a href="/diag">Diagnostic et journal ›</a></footer>
 
 <script>
 (function(){
@@ -172,13 +174,29 @@ function load(){
     ["c1","c2","shunt"].forEach(function(c){ var p=document.getElementById(c+"_ok"); var ok=j.b[c+"_ok"];
       if(!p||!(c+"_ok" in j.b)) return;
       p.textContent=ok?(c==="shunt"?"Reçu":"En ligne"):(c==="shunt"?"Pas de signal":"Hors ligne"); p.className="pill "+(ok?"ok":"bad"); });
+    devices(j);
     aux(j);
     if(j.evn!==evn){ evn=j.evn; loadEvents(); }
-    var s=j.v.soc, bar=document.getElementById("socbar");
+    var s=$id("socv").classList.contains("absent")?null:j.v.soc, bar=document.getElementById("socbar");
     bar.style.width=(s===null?0:Math.max(0,Math.min(100,s)))+"%";
     bar.style.background=s===null?"#2f3540":(s<25?"var(--bad)":s<50?"var(--accent)":"var(--ok)");
     tick();
   }).catch(function(){});
+}
+
+// Appareils présents (page Réglages) et WhizBang Jr détecté.
+function devices(j){
+  var c=j.cfg||{c2:true,shunt:true,fn:23,cap:0};
+  $id("c2card").classList.toggle("hide",!c.c2);
+  $id("shuntcard").classList.toggle("hide",!c.shunt);
+  $(".row.gen").forEach(function(e){ e.classList.toggle("hide",!c.fn); });
+  AUX_FN_OK=c.fn||23;
+  var noW=j.b.c1_ok&&j.b.wbjr===false, sv=$id("socv"), sr=$id("socrow");
+  sv.classList.toggle("absent",noW);
+  if(noW){ sv.textContent="WBJr absent"; sr.textContent="WBJr absent"; $id("ahv").textContent=c.cap?c.cap:"–"; }
+  else if(!sv.querySelector("[data-k]")){ sv.innerHTML='<span data-k="soc">'+fmt(j.v.soc)+'</span><small>%</small>';
+    sr.innerHTML='<span data-k="soc">'+fmt(j.v.soc)+'</span> %'; }
+  return noW;
 }
 
 // Réglage attendu de la sortie AUX1 du CLASSIC1 (démarrage automatique de la génératrice).
@@ -192,9 +210,9 @@ function kwh(wh){ return Math.abs(wh)<100?fmt(wh,0)+"\u00a0Wh":fmt(wh/1000,1)+"\
 function aux(j){
   var m=j.v.aux1_mode, f=j.v.aux1_fn, g=j.gen, ge=$id("gen");
   $id("auxmodev").textContent=m===null||m===undefined?"–":(AUX_MODES[m]||"?")+" ("+m+")";
-  $id("auxmode").className="row"+(m!==null&&m!==undefined&&m!==AUX_MODE_OK?" alert":"");
+  $id("auxmode").classList.toggle("alert",m!==null&&m!==undefined&&m!==AUX_MODE_OK);
   $id("auxfnv").textContent=f===null||f===undefined?"–":(AUX1_FN[f]||"Inconnue")+" ("+f+")";
-  $id("auxfn").className="row"+(f!==null&&f!==undefined&&f!==AUX_FN_OK?" alert":"");
+  $id("auxfn").classList.toggle("alert",f!==null&&f!==undefined&&f!==AUX_FN_OK);
   var lo=j.v.aux1_lo, hi=j.v.aux1_hi, pc=(f===22||f===23)?"%":"";
   $id("auxth").textContent=(lo===null||lo===undefined||hi===null||hi===undefined)?"–":lo+pc+", "+hi+pc;
   if(!g||!j.b.c1_ok){ ge.textContent="–"; ge.className="v"; return; }

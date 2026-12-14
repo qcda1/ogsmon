@@ -5,6 +5,7 @@ Sert :
   /data.json     valeurs actuelles
   /history.json  historique (un point par intervalle, moyenne des lectures)
   /events.json   journal d'événements (génératrice, changements de configuration)
+  /reglages      réglages de l'installation (adresses, SmartShunt, génératrice, batterie)
   /settime?t=    donne l'heure du navigateur si l'ESP32 ne l'a pas
   /diag          barre « Accueil » + la page standard d'ESPHome (/?diag=1) dans un cadre
 """
@@ -39,6 +40,36 @@ CONF_RUNNING = "running"
 CONF_POWER = "power"
 CONF_CONFIG = "config"
 CONF_LABEL = "label"
+CONF_SETTINGS = "settings"
+CONF_CLASSIC1 = "classic1"
+CONF_CLASSIC2 = "classic2"
+CONF_SMARTSHUNT = "smartshunt"
+CONF_MAC = "mac"
+CONF_BINDKEY = "key"
+CONF_CAPACITY = "battery_capacity"
+
+
+def _optional_mac(value):
+    value = cv.string(value).strip()
+    if value in ("", "00:00:00:00:00:00"):
+        return ""
+    return str(cv.mac_address(value))
+
+
+def _optional_key(value):
+    value = cv.string(value).strip()
+    if value == "":
+        return ""
+    if len(value) != 32 or any(c not in "0123456789abcdefABCDEF" for c in value):
+        raise cv.Invalid("La clé du SmartShunt doit avoir 32 caractères hexadécimaux")
+    return value
+
+
+def _optional_host(value):
+    value = cv.string(value).strip()
+    if len(value) > 39:
+        raise cv.Invalid("Adresse trop longue")
+    return value
 
 chalet_page_ns = cg.esphome_ns.namespace("chalet_page")
 ChaletPage = chalet_page_ns.class_("ChaletPage", cg.Component)
@@ -101,6 +132,26 @@ CONFIG_SCHEMA = cv.Schema(
                     cv.Required(CONF_SENSOR): cv.use_id(binary_sensor.BinarySensor),
                 }
             )
+        ),
+        # Réglages par défaut ; la page /reglages les remplace (gardés en flash).
+        cv.Optional(CONF_SETTINGS, default={}): cv.Schema(
+            {
+                cv.Optional(CONF_CLASSIC1): cv.Schema(
+                    {cv.Required(CONF_ID): cv.use_id(cg.Component), cv.Optional("host", default=""): _optional_host}
+                ),
+                cv.Optional(CONF_CLASSIC2): cv.Schema(
+                    {cv.Required(CONF_ID): cv.use_id(cg.Component), cv.Optional("host", default=""): _optional_host}
+                ),
+                cv.Optional(CONF_SMARTSHUNT): cv.Schema(
+                    {
+                        cv.Required(CONF_ID): cv.use_id(cg.Component),
+                        cv.Optional(CONF_MAC, default=""): _optional_mac,
+                        cv.Optional(CONF_BINDKEY, default=""): _optional_key,
+                    }
+                ),
+                cv.Optional(CONF_GENERATOR, default=True): cv.boolean,
+                cv.Optional(CONF_CAPACITY, default=0): cv.int_range(min=0, max=20000),
+            }
         ),
         # Journal d'événements au bas de la page.
         cv.Optional(CONF_EVENTS, default={}): cv.Schema(
@@ -165,6 +216,37 @@ async def to_code(config):
     for item in config[CONF_BINARY_SENSORS]:
         s = await cg.get_variable(item[CONF_SENSOR])
         cg.add(var.add_binary_sensor(item[CONF_KEY], s))
+
+    st = config[CONF_SETTINGS]
+    for n, key in ((1, CONF_CLASSIC1), (2, CONF_CLASSIC2)):
+        if c := st.get(key):
+            dev = await cg.get_variable(c[CONF_ID])
+            cg.add(var.set_default_classic(n, c["host"]))
+            cg.add(
+                var.set_classic_callback(
+                    n, cg.RawExpression(f"[](const std::string &h) {{ {dev}->set_host_string(h); }}")
+                )
+            )
+    if sh := st.get(CONF_SMARTSHUNT):
+        dev = await cg.get_variable(sh[CONF_ID])
+        mac = int(sh[CONF_MAC].replace(":", ""), 16) if sh[CONF_MAC] else 0
+        key = sh[CONF_BINDKEY] or "0" * 32
+        arr = ", ".join(f"0x{key[i:i + 2]}" for i in range(0, 32, 2))
+        cg.add(
+            var.set_default_smartshunt(
+                cg.RawExpression(f"{mac:#x}ULL"), cg.RawExpression(f"std::array<uint8_t, 16>{{{arr}}}")
+            )
+        )
+        cg.add(
+            var.set_smartshunt_callback(
+                cg.RawExpression(
+                    f"[](uint64_t mac, const std::array<uint8_t, 16> &key) {{ "
+                    f"{dev}->set_address(mac); {dev}->set_bindkey(key); }}"
+                )
+            )
+        )
+    cg.add(var.set_default_generator(st[CONF_GENERATOR]))
+    cg.add(var.set_default_capacity(st[CONF_CAPACITY]))
 
     events = config[CONF_EVENTS]
     if gen := events.get(CONF_GENERATOR):

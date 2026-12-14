@@ -8,6 +8,7 @@ Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 - **`/` (page d'accueil) :** page simplifiée faite pour le téléphone. L'Ensemble en
   haut, puis un graphique des 12 dernières heures, puis CLASSIC1 et CLASSIC2.
   Toucher une valeur marquée « › » affiche son graphique.
+- **`/reglages` :** réglages de l'installation, gardés en flash (voir plus bas).
 - **`/diag` :** la page standard d'ESPHome (diagnostic et journal), sous une barre
   avec un bouton « ‹ Accueil ».
 
@@ -55,6 +56,30 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
   génératrice, changements de mode ou de fonction AUX (en rouge : ils brisent
   l'automatisme de la génératrice), changements de seuils et délais AUX (couleur
   normale). Les plus récents en haut ; la liste défile (environ 10 lignes visibles).
+
+## Réglages sans ESPHome (page /reglages)
+
+Le même firmware sert dans un autre chalet sans recompiler. Ces réglages remplacent les
+valeurs par défaut du YAML ; « Enregistrer » redémarre l'appareil.
+
+| Réglage | Effet |
+|---|---|
+| Adresse IP du CLASSIC1 | obligatoire |
+| Adresse IP du CLASSIC2 | vide = pas de CLASSIC2 : carte masquée, solaire = CLASSIC1 seul |
+| SmartShunt : adresse MAC et clé | MAC vide = pas de SmartShunt : carte Charges masquée, consommation « – » |
+| Génératrice sur AUX1 | décoché = lignes Génératrice et AUX1 masquées, pas de suivi |
+| Capacité de la batterie (Ah) | affichée comme « Ah restants » quand il n'y a pas de WhizBang Jr |
+
+Le **Wi-Fi** se règle par le point d'accès « Chalet-Energie » (mot de passe `ap_password`),
+qui s'ouvre quand l'appareil ne trouve pas son réseau : la page demande le réseau et son
+mot de passe (champ masqué).
+
+Le **WhizBang Jr** se détecte seul (AUX2 du CLASSIC1 en fonction 18). Sans lui :
+« WBJr absent » à la place de l'état de charge, barre vide, capacité en Ah restants,
+et pas d'énergie sur la ligne d'arrêt de la génératrice.
+
+La page /reglages n'a pas de mot de passe : toute personne branchée au Wi-Fi du chalet
+peut l'ouvrir.
 
 ## Génératrice et événements
 

@@ -52,6 +52,9 @@ void ChaletPage::add_sensor(const char *key, sensor::Sensor *s, bool history) {
 }
 
 void ChaletPage::setup() {
+  this->load_settings_();
+  if (this->settings_.aux_fn == 0)
+    this->gen_running_ = nullptr;  // pas de génératrice : pas de suivi
   this->base_->init();
   this->base_->add_handler(this);
   this->last_push_ms_ = millis();
@@ -173,7 +176,8 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
   }
   return url_is(url.c_str(), url.size(), "/data.json") ||
          url_is(url.c_str(), url.size(), "/history.json") || url_is(url.c_str(), url.size(), "/diag") ||
-         url_is(url.c_str(), url.size(), "/settime") || url_is(url.c_str(), url.size(), "/events.json");
+         url_is(url.c_str(), url.size(), "/settime") || url_is(url.c_str(), url.size(), "/events.json") ||
+         url_is(url.c_str(), url.size(), "/reglages");
 }
 
 void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
@@ -183,6 +187,12 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
     this->send_data_(request);
   } else if (url_is(url.c_str(), url.size(), "/history.json")) {
     this->send_history_(request);
+  } else if (url_is(url.c_str(), url.size(), "/reglages")) {
+    if (request->method() == HTTP_POST) {
+      this->save_settings_(request);
+    } else {
+      this->send_settings_(request);
+    }
   } else if (url_is(url.c_str(), url.size(), "/events.json")) {
     this->send_events_(request);
   } else if (url_is(url.c_str(), url.size(), "/settime")) {
@@ -271,12 +281,20 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
   // Génératrice : en marche, heure du démarrage, énergie estimée depuis le démarrage.
   char gen[80] = "null";
   if (this->gen_running_ != nullptr && this->gen_known_) {
-    snprintf(gen, sizeof(gen), "{\"on\":%s,\"t\":%u,\"wh\":%.0f}", this->gen_on_ ? "true" : "false",
-             (unsigned) this->gen_start_, this->gen_wh_);
+    char wh[16] = "null";
+    if (!std::isnan(this->gen_wh_))
+      snprintf(wh, sizeof(wh), "%.0f", this->gen_wh_);
+    snprintf(gen, sizeof(gen), "{\"on\":%s,\"t\":%u,\"wh\":%s}", this->gen_on_ ? "true" : "false",
+             (unsigned) this->gen_start_, wh);
   }
-  char tail[224];
-  snprintf(tail, sizeof(tail), "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u,\"gen\":%s,\"evn\":%u}",
-           (unsigned) (millis() / 1000), (unsigned) now_epoch(), sd, oldest, gen, (unsigned) this->ev_seq_);
+  // Appareils installés (page Réglages) : la page masque ce qui est absent.
+  char tail[320];
+  snprintf(tail, sizeof(tail),
+           "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u,\"gen\":%s,\"evn\":%u,"
+           "\"cfg\":{\"c2\":%s,\"shunt\":%s,\"fn\":%u,\"cap\":%u}}",
+           (unsigned) (millis() / 1000), (unsigned) now_epoch(), sd, oldest, gen, (unsigned) this->ev_seq_,
+           this->settings_.classic2[0] ? "true" : "false", this->shunt_enabled_() ? "true" : "false",
+           this->settings_.aux_fn, this->settings_.capacity_ah);
   out += tail;
   request->send(200, "application/json", out.c_str());
 }

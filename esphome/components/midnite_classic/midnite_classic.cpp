@@ -16,6 +16,10 @@ static const char *const TAG = "midnite_classic";
 static constexpr uint8_t MAX_FAILURES = 3;
 
 void MidniteClassic::setup() {
+  if (!this->enabled()) {
+    ESP_LOGI(TAG, "Pas d'adresse : Classic absent, rien n'est lu");
+    return;
+  }
   this->link_.set_reconnect_interval(1000);
   this->link_.begin(TAG);
   if (this->online_ != nullptr)
@@ -35,6 +39,8 @@ void MidniteClassic::dump_config() {
 }
 
 void MidniteClassic::update() {
+  if (!this->enabled())
+    return;
   if (this->state_ != State::IDLE) {
     ESP_LOGW(TAG, "%s : cycle précédent pas terminé", this->link_.host());
     return;
@@ -131,6 +137,13 @@ void MidniteClassic::read_reply_() {
   if (tid != this->transaction_id_ || this->rx_[2] != 0 || this->rx_[3] != 0) {
     ESP_LOGW(TAG, "%s : trame invalide", this->link_.host());
     this->finish_cycle_(false);
+    return;
+  }
+  if ((fc & 0x80) && this->block_ == 1) {
+    // Registres du WhizBang Jr refusés (pas de WBJr ?) : continuer sans eux.
+    memset(this->regs_[1], 0, sizeof(this->regs_[1]));
+    this->block_++;
+    this->state_ = State::SEND;
     return;
   }
   if (fc & 0x80) {
@@ -412,11 +425,15 @@ void MidniteClassic::publish_all_() {
              r0(4119), r0(4116) / 10.0f, charge_stage_text(stage));
   }
 
-  pub(this->whizbang_current_, static_cast<int16_t>(r1(4371)) / 10.0f);
-  pub(this->shunt_temperature_, static_cast<int8_t>(r1(4372) & 0xFF) - 50.0f);
-  pub(this->soc_, r1(4373));
-  pub(this->remaining_amp_hours_, r1(4377));
-  pub(this->total_amp_hours_, r1(4381));
+  // WhizBang Jr présent si AUX2 est réglé sur la fonction 18 (registre 4165, bits 8-13).
+  bool wbjr = ((this->reg_(4, 0) >> 8) & 0x3F) == 18;
+  if (this->whizbang_jr_ != nullptr)
+    this->whizbang_jr_->publish_state(wbjr);
+  pub(this->whizbang_current_, wbjr ? static_cast<int16_t>(r1(4371)) / 10.0f : NAN);
+  pub(this->shunt_temperature_, wbjr ? static_cast<int8_t>(r1(4372) & 0xFF) - 50.0f : NAN);
+  pub(this->soc_, wbjr ? r1(4373) : NAN);
+  pub(this->remaining_amp_hours_, wbjr ? r1(4377) : NAN);
+  pub(this->total_amp_hours_, wbjr ? r1(4381) : NAN);
 
   // Sorties AUX : réglage (registre 4165) et état réel (InfoFlags, registre 4130, bit 14).
   uint16_t aux = this->reg_(4, 0);
