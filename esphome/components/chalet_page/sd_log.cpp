@@ -238,7 +238,7 @@ bool SdLog::query(const char *key, uint32_t from, uint32_t to, uint32_t step, st
           int16_t v;
           memcpy(&t, &buf[o], 4);
           memcpy(&v, &buf[o + 4 + 2 * idx], 2);
-          if (t < from || t >= to || v == NONE)
+          if (t < from || t >= to || v == NONE || v <= -32767 || v >= 32767)  // vide ou écrêtée (lecture aberrante)
             continue;
           size_t b = (t - from) / step;
           sum[b] += v;
