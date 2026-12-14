@@ -34,6 +34,10 @@ void ChaletPage::load_settings_() {
     this->settings_ = saved;
     ESP_LOGI(TAG, "Réglages lus en flash");
   }
+  this->password_pref_ = global_preferences->make_preference<Password>(fnv1_hash("chalet_pwd"), true);
+  if (!this->password_pref_.load(&this->password_))
+    this->password_ = {};
+  this->password_.text[sizeof(this->password_.text) - 1] = 0;
   if (this->apply_c1_)
     this->apply_c1_(this->settings_.classic1);
   if (this->apply_c2_)
@@ -82,7 +86,40 @@ static const char *const PAGE_HEAD =
     ".err{border-color:#f85149;color:#f85149}"
     "</style></head><body><main><p><a href='/'>&lsaquo; Accueil</a></p><h1>Réglages</h1>";
 
+void ChaletPage::reset_password() {
+  if (this->password_.text[0] == 0)
+    return;
+  this->password_ = {};
+  this->password_pref_.save(&this->password_);
+  global_preferences->sync();
+  this->add_event(EV_SETTING, "Mot de passe de la page Réglages effacé (bouton BOOT)");
+}
+
+// Authentification « Basic » du navigateur : seul le mot de passe compte (nom au choix).
+bool ChaletPage::check_password_(AsyncWebServerRequest *request) {
+  if (this->password_.text[0] == 0)
+    return true;
+  auto header = request->get_header("Authorization");
+  if (header.has_value() && header->rfind("Basic ", 0) == 0) {
+    uint8_t buf[128];
+    size_t n = base64_decode(header->substr(6), buf, sizeof(buf) - 1);
+    buf[n] = 0;
+    const char *colon = strchr(reinterpret_cast<const char *>(buf), ':');
+    if (colon != nullptr && strcmp(colon + 1, this->password_.text) == 0)
+      return true;
+  }
+  AsyncWebServerResponse *response = request->beginResponse(
+      401, "text/html",
+      "<!DOCTYPE html><meta charset=utf-8><p>Mot de passe requis. Oublié ? Tenir le bouton BOOT de l'ESP32 "
+      "enfoncé 10 secondes pour l'effacer.</p><p><a href='/'>Accueil</a></p>");
+  response->addHeader("WWW-Authenticate", "Basic realm=\"Reglages\", charset=\"UTF-8\"");
+  request->send(response);
+  return false;
+}
+
 void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
+  if (!this->check_password_(request))
+    return;
   const Settings &st = this->settings_;
   std::string out = PAGE_HEAD;
   out += "<form method=post action='/reglages'>"
@@ -116,7 +153,16 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
          "</fieldset><fieldset><legend>Batterie</legend>"
          "<label for=cap>Capacité totale (Ah)</label><input type=number id=cap name=cap min=0 max=20000 value=\"";
   out += std::to_string(st.capacity_ah);
-  out += "\"></fieldset><button type=submit>Enregistrer et redémarrer</button></form>"
+  out += "\"></fieldset><fieldset><legend>Mot de passe de cette page</legend>"
+         "<label for=pwd>Nouveau mot de passe</label>"
+         "<input type=password id=pwd name=pwd autocomplete=new-password maxlength=32 placeholder='";
+  out += this->password_.text[0] ? "inchangé" : "aucun : page non protégée";
+  out += "'>";
+  if (this->password_.text[0])
+    out += "<label class=chk><input type=checkbox name=nopwd value=1> Supprimer le mot de passe</label>";
+  out += "<p class=note>Le navigateur le demande à l'ouverture de cette page (nom d'utilisateur au choix). "
+         "Oublié : tenir le bouton BOOT de l'ESP32 enfoncé 10 secondes.</p></fieldset>"
+         "<button type=submit>Enregistrer et redémarrer</button></form>"
          "<p class=note>Le réseau Wi-Fi se change par le point d'accès « Chalet-Energie », qui s'ouvre si "
          "l'appareil ne trouve pas son réseau.</p></main></body></html>";
   AsyncWebServerResponse *response = request->beginResponse(200, "text/html", out.c_str());
@@ -156,11 +202,22 @@ static bool parse_hex(const std::string &s, uint8_t *out, size_t n) {
 }
 
 void ChaletPage::save_settings_(AsyncWebServerRequest *request) {
+  if (!this->check_password_(request))
+    return;
   Settings st = this->settings_;
+  Password pw = this->password_;
+  std::string new_pwd = request->arg("pwd");
+  if (request->arg("nopwd") == "1") {
+    pw = {};
+  } else if (!new_pwd.empty()) {
+    snprintf(pw.text, sizeof(pw.text), "%s", new_pwd.c_str());
+  }
   std::string c1 = trim(request->arg("c1")), c2 = trim(request->arg("c2"));
   std::string mac = trim(request->arg("mac")), key = trim(request->arg("key"));
   const char *error = nullptr;
-  if (c1.empty() || !valid_host(c1) || !valid_host(c2)) {
+  if (new_pwd.size() > 32) {
+    error = "Mot de passe trop long (32 caractères au plus).";
+  } else if (c1.empty() || !valid_host(c1) || !valid_host(c2)) {
     error = "Adresse IP invalide (le CLASSIC1 est obligatoire).";
   } else if (mac.empty()) {
     memset(st.mac, 0, sizeof(st.mac));
@@ -192,9 +249,11 @@ void ChaletPage::save_settings_(AsyncWebServerRequest *request) {
   request->send(200, "text/html", out.c_str());
 
   // Enregistrer et redémarrer depuis la boucle principale (pas depuis le serveur web).
-  this->defer([this, st]() {
+  this->defer([this, st, pw]() {
     this->settings_ = st;
     this->settings_pref_.save(&this->settings_);
+    this->password_ = pw;
+    this->password_pref_.save(&this->password_);
     global_preferences->sync();
     this->add_event(EV_SETTING, "Réglages de l'appareil modifiés par la page Réglages");
     this->set_timeout(2000, []() { App.safe_reboot(); });

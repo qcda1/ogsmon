@@ -78,8 +78,11 @@ Le **WhizBang Jr** se détecte seul (AUX2 du CLASSIC1 en fonction 18). Sans lui 
 « WBJr absent » à la place de l'état de charge, barre vide, capacité en Ah restants,
 et pas d'énergie sur la ligne d'arrêt de la génératrice.
 
-La page /reglages n'a pas de mot de passe : toute personne branchée au Wi-Fi du chalet
-peut l'ouvrir.
+**Mot de passe (facultatif) :** vide par défaut, la page n'est alors pas protégée. Une fois
+défini dans la page, le navigateur le demande (nom d'utilisateur au choix). Oublié :
+tenir le bouton **BOOT** de l'ESP32 enfoncé 10 secondes pendant qu'il fonctionne ; le mot
+de passe est effacé et un événement l'indique. Ne pas tenir BOOT pendant la mise sous
+tension (l'ESP32 démarrerait en mode programmation).
 
 ## Génératrice et événements
 

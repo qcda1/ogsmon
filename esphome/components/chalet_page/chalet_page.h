@@ -108,6 +108,8 @@ class ChaletPage : public Component, public AsyncWebHandler {
   void set_default_capacity(uint16_t ah) { this->settings_.capacity_ah = ah; }
   void set_classic_callback(int n, HostCallback cb) { (n == 1 ? this->apply_c1_ : this->apply_c2_) = std::move(cb); }
   void set_smartshunt_callback(ShuntCallback cb) { this->apply_shunt_ = std::move(cb); }
+  /// Efface le mot de passe de la page Réglages (bouton BOOT tenu 10 s).
+  void reset_password();
 #ifdef USE_CHALET_SD
   void set_sd(int cs, int clk, int mosi, int miso, int freq_khz, uint32_t interval_ms, uint32_t retention_days) {
     this->sd_ = new SdLog();  // NOLINT(cppcoreguidelines-owning-memory)
@@ -142,6 +144,7 @@ class ChaletPage : public Component, public AsyncWebHandler {
   void send_settings_(AsyncWebServerRequest *request);
   void save_settings_(AsyncWebServerRequest *request);
   bool shunt_enabled_() const;
+  bool check_password_(AsyncWebServerRequest *request);
 #ifdef USE_CHALET_SD
   void sd_tick_();
   SdLog *sd_{nullptr};
@@ -163,6 +166,12 @@ class ChaletPage : public Component, public AsyncWebHandler {
 
   Settings settings_{SETTINGS_VERSION, "", "", {}, {}, 23, 0, 0};
   ESPPreferenceObject settings_pref_;
+  // Mot de passe de la page Réglages, vide = pas de protection (préférence à part).
+  struct Password {
+    char text[33];
+  };
+  Password password_{};
+  ESPPreferenceObject password_pref_;
   HostCallback apply_c1_, apply_c2_;
   ShuntCallback apply_shunt_;
 

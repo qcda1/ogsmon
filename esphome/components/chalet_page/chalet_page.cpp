@@ -99,7 +99,9 @@ void ChaletPage::sd_tick_() {
     int16_t p = HISTORY_NONE;
     if (h->sd_samples) {
       double v = std::round(h->sd_sum / h->sd_samples * h->scale);
-      p = static_cast<int16_t>(std::max(-32767.0, std::min(32767.0, v)));
+      // Hors limites (lecture aberrante) : trou dans la courbe plutôt qu'une valeur écrêtée.
+      if (v > -32767.0 && v < 32767.0)
+        p = static_cast<int16_t>(v);
     }
     values[n++] = p;
     h->sd_sum = 0;
@@ -143,7 +145,9 @@ void ChaletPage::push_history_() {
     int16_t p = HISTORY_NONE;
     if (h->samples) {
       double v = std::round(h->sum / h->samples * h->scale);
-      p = static_cast<int16_t>(std::max(-32767.0, std::min(32767.0, v)));
+      // Hors limites (lecture aberrante) : trou dans la courbe plutôt qu'une valeur écrêtée.
+      if (v > -32767.0 && v < 32767.0)
+        p = static_cast<int16_t>(v);
     }
     h->points[h->head] = p;
     h->head = (h->head + 1) % h->points.size();

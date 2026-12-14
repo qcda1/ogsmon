@@ -255,7 +255,7 @@ function loadHist(){
     var pts=[], t0, st;
     if(j.start){ t0=j.start*1000; st=j.step*1000; }
     else { st=j.interval*1000; t0=Date.now()-j.age*1000-(j.data.length-1)*st-st/2; }
-    for(var i=0;i<j.data.length;i++) pts.push([t0+i*st+(j.start?st/2:0), j.data[i]===null?null:j.data[i]/j.scale]);
+    for(var i=0;i<j.data.length;i++) pts.push([t0+i*st+(j.start?st/2:0), (j.data[i]===null||Math.abs(j.data[i])>=32767)?null:j.data[i]/j.scale]);
     hist={key:j.key,pts:pts,step:st,from:j.start?j.start*1000:Date.now()-rangeH*3600000,to:j.start?(endT||Date.now()):Date.now()};
     draw();
   }).catch(function(){});

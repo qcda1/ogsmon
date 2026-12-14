@@ -82,6 +82,7 @@ web_server:
 # Page d'accueil simplifiée (/) avec historique de 12 h gardé dans l'ESP32.
 # La page standard d'ESPHome, avec le journal, est à /diag (avec un bouton Accueil).
 chalet_page:
+  id: page
   history:
     interval: 1min
     size: 720          # 720 × 1 min = 12 h en mémoire, utilisé si la carte SD est absente
@@ -176,6 +177,10 @@ sensor:
     unit_of_measurement: W
     accuracy_decimals: 0
     filters:
+      # Écarter les lectures aberrantes (ex. -32768 au démarrage de la génératrice)
+      - lambda: |-
+          if (std::fabs(x) > 20000) return {};
+          return x;
       - multiply: -1             # positif = consommation
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
@@ -187,6 +192,9 @@ sensor:
     type: BATTERY_CURRENT
     accuracy_decimals: 1
     filters:
+      - lambda: |-
+          if (std::fabs(x) > 500) return {};
+          return x;
       - multiply: -1
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
@@ -375,6 +383,20 @@ text_sensor:
       web_server: {sorting_group_id: grp_diag}
 
 binary_sensor:
+  # Bouton BOOT de l'ESP32 tenu 10 s (appareil en marche) : efface le mot de passe
+  # de la page Réglages. Ne pas le tenir pendant la mise sous tension (mode programmation).
+  - platform: gpio
+    id: bouton_boot
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: {input: true, pullup: true}
+      ignore_strapping_warning: true
+    internal: true
+    filters:
+      - delayed_on: 10s
+    on_press:
+      - lambda: id(page).reset_password();
   # SmartShunt reçu dans les 2 dernières minutes
   - platform: template
     name: SmartShunt reçu
