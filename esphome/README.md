@@ -58,7 +58,8 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
 - **Marche/arrêt :** bit « Aux1 State On » (0x4000) du registre 4130 (InfoFlags) du
   CLASSIC1, lu aux 10 s.
 - **Énergie à l'arrêt :** énergie reçue par la batterie pendant la marche, mesurée
-  par le WhizBang Jr (courant × tension, intégrés aux 10 s). Elle comprend aussi le
+  avec le courant du WhizBang Jr × la tension du SmartShunt (plus proche de la
+  batterie ; tension du CLASSIC1 si le SmartShunt n'est pas reçu), intégrés aux 10 s. Elle comprend aussi le
   solaire reçu pendant ce temps. Le chargeur (onduleur Magnum MS4448PAE) est derrière
   le SmartShunt, avec les autres charges.
 - **Configuration :** registres 4165-4172 (fonctions et seuils AUX1/AUX2). La dernière
