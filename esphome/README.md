@@ -47,7 +47,7 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
 - **CLASSIC1 / CLASSIC2 :** état (Repos, Charge, Absorption, Entretien…), puissance,
   tension PV, courant de charge, énergie du jour, température, raison du repos.
 - **CLASSIC1 seulement :** état de charge, génératrice (sortie AUX1 : en marche
-  depuis combien de temps, énergie estimée), mode et fonction AUX1 (registre 4165).
+  depuis combien de temps, énergie reçue par la batterie), mode et fonction AUX1 (registre 4165).
   Mode attendu 1 (Auto), fonction attendue 23 (SOC% Low) : sinon la ligne est en rouge
   (valeurs attendues dans `page.html`, `AUX_MODE_OK` et `AUX_FN_OK`).
 - **Événements (bas de la page) :** démarrage du moniteur, démarrage et arrêt de la
@@ -57,10 +57,10 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
 
 - **Marche/arrêt :** bit « Aux1 State On » (0x4000) du registre 4130 (InfoFlags) du
   CLASSIC1, lu aux 10 s.
-- **Énergie à l'arrêt :** puissance estimée fournie à la batterie =
-  batterie (courant WhizBang Jr × tension) − solaire + consommation (SmartShunt),
-  intégrée pendant la marche. C'est une estimation : elle suppose que le chargeur
-  de la génératrice est branché directement sur la batterie (pas derrière le SmartShunt).
+- **Énergie à l'arrêt :** énergie reçue par la batterie pendant la marche, mesurée
+  par le WhizBang Jr (courant × tension, intégrés aux 10 s). Elle comprend aussi le
+  solaire reçu pendant ce temps. Le chargeur (onduleur Magnum MS4448PAE) est derrière
+  le SmartShunt, avec les autres charges.
 - **Configuration :** registres 4165-4172 (fonctions et seuils AUX1/AUX2). La dernière
   configuration connue est gardée en flash : un changement fait pendant que l'ESP32
   était éteint est aussi signalé au démarrage.
