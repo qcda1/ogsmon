@@ -28,6 +28,8 @@ sensor:
     shunt_temperature: {name: Tshunt}
     aux1_mode: {name: Aux1Mode}
     aux1_function: {name: Aux1Fn}
+    aux1_low: {name: Aux1Lo}
+    aux1_high: {name: Aux1Hi}
 text_sensor:
   - platform: midnite_classic
     midnite_classic_id: classic1

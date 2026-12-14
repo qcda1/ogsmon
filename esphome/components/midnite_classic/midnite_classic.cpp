@@ -180,7 +180,7 @@ void MidniteClassic::finish_cycle_(bool ok) {
   for (auto *s : {this->battery_voltage_, this->battery_current_, this->pv_voltage_, this->pv_current_, this->power_,
                   this->energy_today_, this->battery_temperature_, this->fet_temperature_,
                   this->pcb_temperature_, this->soc_, this->whizbang_current_, this->remaining_amp_hours_,
-                  this->shunt_temperature_, this->aux1_mode_, this->aux1_function_}) {
+                  this->shunt_temperature_, this->aux1_mode_, this->aux1_function_, this->aux1_low_, this->aux1_high_}) {
     if (s != nullptr && !std::isnan(s->state))
       s->publish_state(NAN);
   }
@@ -406,6 +406,10 @@ void MidniteClassic::publish_all_() {
   uint16_t aux = this->reg_(4, 0);
   pub(this->aux1_mode_, (aux & 0xC0) >> 6);
   pub(this->aux1_function_, aux & 0x3F);
+  // Seuils bas et haut de AUX1 (registres 4166 et 4172), valeur brute : en % pour les
+  // fonctions SOC% Low/High.
+  pub(this->aux1_low_, this->reg_(4, 4166 - 4165));
+  pub(this->aux1_high_, this->reg_(4, 4172 - 4165));
   if (this->aux1_ != nullptr)
     this->aux1_->publish_state((r0(4130) & 0x4000) != 0);
   this->check_config_();

@@ -43,6 +43,9 @@ SENSORS = {
     # Réglage de la sortie AUX1 (registre 4165) : mode 0 Off, 1 Auto, 2 On ; numéro de fonction
     "aux1_mode": (None, 0, None, STATE_CLASS_MEASUREMENT),
     "aux1_function": (None, 0, None, STATE_CLASS_MEASUREMENT),
+    # Seuils AUX1 bas (registre 4166) et haut (4172), valeur brute (% pour SOC% Low/High)
+    "aux1_low": (None, 0, None, STATE_CLASS_MEASUREMENT),
+    "aux1_high": (None, 0, None, STATE_CLASS_MEASUREMENT),
 }
 
 

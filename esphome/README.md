@@ -47,7 +47,8 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
 - **CLASSIC1 / CLASSIC2 :** état (Repos, Charge, Absorption, Entretien…), puissance,
   tension PV, courant de charge, énergie du jour, température, raison du repos.
 - **CLASSIC1 seulement :** état de charge, génératrice (sortie AUX1 : en marche
-  depuis combien de temps, énergie reçue par la batterie), mode et fonction AUX1 (registre 4165).
+  depuis combien de temps, énergie reçue par la batterie), mode et fonction AUX1 (registre 4165),
+  seuils bas et haut AUX1 (registres 4166 et 4172, valeur brute, en % pour SOC% Low/High).
   Mode attendu 1 (Auto), fonction attendue 23 (SOC% Low) : sinon la ligne est en rouge
   (valeurs attendues dans `page.html`, `AUX_MODE_OK` et `AUX_FN_OK`).
 - **Événements (bas de la page) :** démarrage du moniteur, démarrage et arrêt de la

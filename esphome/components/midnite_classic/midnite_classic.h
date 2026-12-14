@@ -65,6 +65,8 @@ class MidniteClassic : public PollingComponent {
   void set_aux1_binary_sensor(binary_sensor::BinarySensor *s) { this->aux1_ = s; }
   void set_aux1_mode_sensor(sensor::Sensor *s) { this->aux1_mode_ = s; }
   void set_aux1_function_sensor(sensor::Sensor *s) { this->aux1_function_ = s; }
+  void set_aux1_low_sensor(sensor::Sensor *s) { this->aux1_low_ = s; }
+  void set_aux1_high_sensor(sensor::Sensor *s) { this->aux1_high_ = s; }
   void set_config_change_text_sensor(text_sensor::TextSensor *s) { this->config_change_ = s; }
 
   void setup() override;
@@ -130,6 +132,8 @@ class MidniteClassic : public PollingComponent {
   binary_sensor::BinarySensor *aux1_{nullptr};
   sensor::Sensor *aux1_mode_{nullptr};
   sensor::Sensor *aux1_function_{nullptr};
+  sensor::Sensor *aux1_low_{nullptr};
+  sensor::Sensor *aux1_high_{nullptr};
   text_sensor::TextSensor *config_change_{nullptr};
 };
 

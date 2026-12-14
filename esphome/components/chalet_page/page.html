@@ -125,8 +125,8 @@ footer a{color:var(--blue);text-decoration:none}
     <div class="reason" data-t="c1_rest"></div>
     <div class="row h" data-h="soc"><span class="l">État de charge batterie</span><span class="v"><span data-k="soc">–</span> %</span></div>
     <div class="row"><span class="l">Génératrice (AUX1)</span><span class="v" id="gen">–</span></div>
-    <div class="row" id="auxmode"><span class="l">Mode AUX1</span><span class="v" id="auxmodev">–</span></div>
-    <div class="row" id="auxfn"><span class="l">Fonction AUX1</span><span class="v" id="auxfnv">–</span></div>
+    <div class="row" id="auxmode"><span class="l">Mode, fonction (AUX1)</span><span class="v" id="auxmodev">–</span></div>
+    <div class="row"><span class="l">Seuils bas, haut</span><span class="v" id="auxth">–</span></div>
     <div class="row h" data-h="c1_p"><span class="l">Puissance</span><span class="v"><span data-k="c1_p">–</span> W</span></div>
     <div class="row"><span class="l">Tension PV</span><span class="v"><span data-k="c1_vpv" data-d="1">–</span> V</span></div>
     <div class="row"><span class="l">Courant de charge</span><span class="v"><span data-k="c1_i" data-d="1">–</span> A</span></div>
@@ -188,15 +188,16 @@ var AUX1_FN={1:"Diversion Slow High",2:"Low Batt Disconnect",3:"Waste Not High",
   13:"Toggle Test",14:"Night Light",15:"Day Light",16:"Wind Clipper",17:"Float High",18:"Float Low",19:"Vent Fan High",
   20:"Vent Fan Low",21:"GFP Trip High",22:"SOC% High",23:"SOC% Low"};
 function dur(sec){ var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60); return h?h+" h "+("0"+m).slice(-2):m+" min"; }
-function kwh(wh){ return Math.abs(wh)<100?fmt(wh,0)+" Wh":fmt(wh/1000,1)+" kWh"; }
+function kwh(wh){ return Math.abs(wh)<100?fmt(wh,0)+"\u00a0Wh":fmt(wh/1000,1)+"\u00a0kWh"; }
 function aux(j){
   var m=j.v.aux1_mode, f=j.v.aux1_fn, g=j.gen, ge=$id("gen");
-  $id("auxmodev").textContent=m===null||m===undefined?"–":(AUX_MODES[m]||"?")+" ("+m+")";
-  $id("auxmode").className="row"+(m!==null&&m!==undefined&&m!==AUX_MODE_OK?" alert":"");
-  $id("auxfnv").textContent=f===null||f===undefined?"–":(AUX1_FN[f]||"Inconnue")+" ("+f+")";
-  $id("auxfn").className="row"+(f!==null&&f!==undefined&&f!==AUX_FN_OK?" alert":"");
+  var known=m!==null&&m!==undefined&&f!==null&&f!==undefined;
+  $id("auxmodev").textContent=known?(AUX_MODES[m]||"?").replace(/ \(.*\)/,"")+" ("+m+"), "+((AUX1_FN[f]||"Inconnue")+" ("+f+")").replace(/ /g,"\u00a0"):"–";
+  $id("auxmode").className="row"+(known&&(m!==AUX_MODE_OK||f!==AUX_FN_OK)?" alert":"");
+  var lo=j.v.aux1_lo, hi=j.v.aux1_hi, pc=(f===22||f===23)?"%":"";
+  $id("auxth").textContent=(lo===null||lo===undefined||hi===null||hi===undefined)?"–":lo+pc+", "+hi+pc;
   if(!g||!j.b.c1_ok){ ge.textContent="–"; ge.className="v"; return; }
-  if(g.on){ var t=(g.t&&j.now)?" "+dur(j.now-g.t):""; ge.textContent="En marche"+t+" · ≈ "+kwh(g.wh); ge.className="v gen-on"; }
+  if(g.on){ var t=(g.t&&j.now)?" "+dur(j.now-g.t):""; ge.textContent="En marche"+t.replace(/ /g,"\u00a0")+" · ≈\u00a0"+kwh(g.wh); ge.className="v gen-on"; }
   else { ge.textContent="Arrêtée"; ge.className="v"; }
 }
 
