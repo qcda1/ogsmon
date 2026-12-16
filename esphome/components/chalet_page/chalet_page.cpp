@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <sys/time.h>
+#include <vector>
 
 namespace esphome::chalet_page {
 
@@ -32,131 +32,11 @@ static const char *const DIAG_HTML =
     "</style></head><body><nav><a href='/'>&lsaquo; Accueil</a><span>Diagnostic et journal</span></nav>"
     "<iframe src='/?diag=1'></iframe></body></html>";
 
-void ChaletPage::add_sensor(const char *key, sensor::Sensor *s, bool history) {
-  History *h = nullptr;
-  if (history) {
-    h = new History();  // NOLINT(cppcoreguidelines-owning-memory)
-    h->points.assign(this->size_, HISTORY_NONE);
-    int dec = s->get_accuracy_decimals();
-    h->scale = dec >= 1 ? 10.0f : 1.0f;  // une décimale au plus, pour rester dans ±32767
-    s->add_on_state_callback([h](float v) {
-      if (!std::isnan(v)) {
-        h->sum += v;
-        h->samples++;
-        h->sd_sum += v;
-        h->sd_samples++;
-      }
-    });
-  }
-  this->sensors_.push_back({key, s, h});
-}
+using namespace chalet_core;
 
 void ChaletPage::setup() {
-  this->load_settings_();
-  if (this->settings_.aux_fn == 0)
-    this->gen_running_ = nullptr;  // pas de génératrice : pas de suivi
   this->base_->init();
   this->base_->add_handler(this);
-  this->last_push_ms_ = millis();
-  this->set_interval("history", this->interval_ms_, [this]() { this->push_history_(); });
-  if (this->gen_running_ != nullptr)
-    this->gen_pref_ = global_preferences->make_preference<GenSaved>(fnv1_hash("chalet_gen"), true);
-  this->gen_last_ms_ = millis();
-  this->add_event(EV_INFO, "Démarrage du moniteur");
-  this->set_interval("events", 1000, [this]() { this->events_tick_(); });
-#ifdef USE_CHALET_SD
-  if (this->sd_ != nullptr) {
-    for (auto &e : this->sensors_) {
-      if (e.history == nullptr)
-        continue;
-      if (!this->sd_keys_.empty())
-        this->sd_keys_ += ',';
-      this->sd_keys_ += e.key;
-    }
-    if (this->sd_->mount()) {
-      this->oldest_day_ = this->sd_->oldest_day();
-      this->load_events_();
-    }
-    this->set_interval("sd", this->sd_interval_ms_, [this]() { this->sd_tick_(); });
-  }
-#endif
-}
-
-// Heure UTC si elle est connue (SNTP ou téléphone), sinon 0.
-uint32_t ChaletPage::now_epoch() {
-  time_t t = ::time(nullptr);
-  return t > 1767225600 ? static_cast<uint32_t>(t) : 0;  // après le 2026-01-01
-}
-
-#ifdef USE_CHALET_SD
-void ChaletPage::sd_tick_() {
-  int16_t values[32];
-  size_t n = 0;
-  for (auto &e : this->sensors_) {
-    History *h = e.history;
-    if (h == nullptr || n >= 32)
-      continue;
-    int16_t p = HISTORY_NONE;
-    if (h->sd_samples) {
-      double v = std::round(h->sd_sum / h->sd_samples * h->scale);
-      // Hors limites (lecture aberrante) : trou dans la courbe plutôt qu'une valeur écrêtée.
-      if (v > -32767.0 && v < 32767.0)
-        p = static_cast<int16_t>(v);
-    }
-    values[n++] = p;
-    h->sd_sum = 0;
-    h->sd_samples = 0;
-  }
-  if (!this->sd_->mounted()) {
-    // Carte absente : réessayer toutes les 4 périodes (2 min aux 30 s).
-    if (++this->mount_wait_ < 4)
-      return;
-    this->mount_wait_ = 0;
-    if (!this->sd_->mount())
-      return;
-    this->oldest_day_ = this->sd_->oldest_day();
-    this->load_events_();
-  }
-  uint32_t now = now_epoch();
-  if (now == 0)
-    return;  // sans l'heure, impossible de dater les points
-  if (this->sd_->append(now, values, n, this->sd_keys_, this->sd_interval_ms_ / 1000) && this->oldest_day_ == 0)
-    this->oldest_day_ = this->sd_->oldest_day();
-  uint32_t day = now / 86400;
-  if (day != this->last_cleanup_day_) {
-    this->last_cleanup_day_ = day;
-    this->sd_->cleanup(now, this->retention_days_);
-    this->oldest_day_ = this->sd_->oldest_day();
-  }
-}
-#endif
-
-void ChaletPage::dump_config() {
-  ESP_LOGCONFIG(TAG, "Page du chalet:\n  Valeurs: %u\n  Historique: %u points aux %us", (unsigned) this->sensors_.size(),
-                (unsigned) this->size_, (unsigned) (this->interval_ms_ / 1000));
-}
-
-void ChaletPage::push_history_() {
-  for (auto &e : this->sensors_) {
-    History *h = e.history;
-    if (h == nullptr)
-      continue;
-    // Moyenne des lectures de l'intervalle; aucune lecture -> trou dans la courbe.
-    int16_t p = HISTORY_NONE;
-    if (h->samples) {
-      double v = std::round(h->sum / h->samples * h->scale);
-      // Hors limites (lecture aberrante) : trou dans la courbe plutôt qu'une valeur écrêtée.
-      if (v > -32767.0 && v < 32767.0)
-        p = static_cast<int16_t>(v);
-    }
-    h->points[h->head] = p;
-    h->head = (h->head + 1) % h->points.size();
-    if (h->count < h->points.size())
-      h->count++;
-    h->sum = 0;
-    h->samples = 0;
-  }
-  this->last_push_ms_ = millis();
 }
 
 static bool url_is(const char *url, size_t len, const char *what) {
@@ -243,7 +123,7 @@ static void append_string(std::string &out, const std::string &s) {
 void ChaletPage::send_data_(AsyncWebServerRequest *request) {
   std::string out = "{\"v\":{";
   bool first = true;
-  for (auto &e : this->sensors_) {
+  for (auto &e : this->core_->sensors()) {
     if (!first)
       out += ',';
     first = false;
@@ -254,7 +134,7 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
   }
   out += "},\"t\":{";
   first = true;
-  for (auto &t : this->texts_) {
+  for (auto &t : this->core_->text_sensors()) {
     if (!first)
       out += ',';
     first = false;
@@ -265,7 +145,7 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
   }
   out += "},\"b\":{";
   first = true;
-  for (auto &b : this->binaries_) {
+  for (auto &b : this->core_->binary_sensors()) {
     if (!first)
       out += ',';
     first = false;
@@ -274,31 +154,27 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
     out += "\":";
     out += (b.second->has_state() && b.second->state) ? "true" : "false";
   }
-  const char *sd = "desactivee";
-  unsigned oldest = 0;
-#ifdef USE_CHALET_SD
-  if (this->sd_ != nullptr) {
-    sd = this->sd_->status();
-    oldest = this->oldest_day_;
-  }
-#endif
+  const char *sd = this->core_->sd_status();
+  unsigned oldest = this->core_->sd_oldest_day();
   // Génératrice : en marche, heure du démarrage, énergie estimée depuis le démarrage.
   char gen[80] = "null";
-  if (this->gen_running_ != nullptr && this->gen_known_) {
+  if (this->core_->generator_enabled() && this->core_->generator_known()) {
     char wh[16] = "null";
-    if (!std::isnan(this->gen_wh_))
-      snprintf(wh, sizeof(wh), "%.0f", this->gen_wh_);
-    snprintf(gen, sizeof(gen), "{\"on\":%s,\"t\":%u,\"wh\":%s}", this->gen_on_ ? "true" : "false",
-             (unsigned) this->gen_start_, wh);
+    double gwh = this->core_->generator_wh();
+    if (!std::isnan(gwh))
+      snprintf(wh, sizeof(wh), "%.0f", gwh);
+    snprintf(gen, sizeof(gen), "{\"on\":%s,\"t\":%u,\"wh\":%s}", this->core_->generator_on() ? "true" : "false",
+             (unsigned) this->core_->generator_start(), wh);
   }
   // Appareils installés (page Réglages) : la page masque ce qui est absent.
+  const Settings &st = this->core_->settings();
   char tail[320];
   snprintf(tail, sizeof(tail),
            "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u,\"gen\":%s,\"evn\":%u,"
            "\"cfg\":{\"c2\":%s,\"shunt\":%s,\"fn\":%u,\"cap\":%u}}",
-           (unsigned) (millis() / 1000), (unsigned) now_epoch(), sd, oldest, gen, (unsigned) this->ev_seq_,
-           this->settings_.classic2[0] ? "true" : "false", this->shunt_enabled_() ? "true" : "false",
-           this->settings_.aux_fn, this->settings_.capacity_ah);
+           (unsigned) (millis() / 1000), (unsigned) ChaletCore::now_epoch(), sd, oldest, gen,
+           (unsigned) this->core_->events_seq(), st.classic2[0] ? "true" : "false",
+           this->core_->shunt_enabled() ? "true" : "false", st.aux_fn, st.capacity_ah);
   out += tail;
   request->send(200, "application/json", out.c_str());
 }
@@ -306,23 +182,14 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
 void ChaletPage::set_time_(AsyncWebServerRequest *request) {
   // L'heure du téléphone sert seulement si l'ESP32 ne l'a pas déjà (pas d'Internet).
   auto *param = request->getParam("t");
-  if (param != nullptr && now_epoch() == 0) {
-    uint32_t t = strtoul(param->value().c_str(), nullptr, 10);
-    if (t > 1767225600) {
-      struct timeval tv = {static_cast<time_t>(t), 0};
-      settimeofday(&tv, nullptr);
-      ESP_LOGI(TAG, "Heure prise du navigateur : %u", (unsigned) t);
-    }
-  }
-  request->send(200, "application/json", now_epoch() ? "{\"ok\":true}" : "{\"ok\":false}");
+  bool ok = this->core_->set_time_if_unknown(param != nullptr ? strtoul(param->value().c_str(), nullptr, 10) : 0);
+  request->send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
-#ifdef USE_CHALET_SD
 static uint32_t param_u32(AsyncWebServerRequest *request, const char *name) {
   auto *p = request->getParam(name);
   return p == nullptr ? 0 : strtoul(p->value().c_str(), nullptr, 10);
 }
-#endif
 
 void ChaletPage::send_history_(AsyncWebServerRequest *request) {
   // Une seule courbe par requête (?k=cle) : la réponse reste petite (~5 ko pour 720 points).
@@ -330,47 +197,34 @@ void ChaletPage::send_history_(AsyncWebServerRequest *request) {
   auto *param = request->getParam("k");
   if (param != nullptr)
     key = param->value();
-  const SensorEntry *entry = nullptr;
-  for (auto &e : this->sensors_) {
-    if (e.history != nullptr && (key.empty() || key == e.key)) {
-      entry = &e;
-      break;
-    }
-  }
+  const SensorEntry *entry = this->core_->history_entry(key);
   if (entry == nullptr) {
     request->send(404);
     return;
   }
   const History *h = entry->history;
-#ifdef USE_CHALET_SD
   // Plage demandée (from/to en heure UTC, n points) : lue sur la carte SD.
   uint32_t from = param_u32(request, "from"), to = param_u32(request, "to"), npts = param_u32(request, "n");
-  if (this->sd_ != nullptr && this->sd_->mounted() && from && to > from) {
-    if (npts < 10 || npts > 1500)
-      npts = 720;
-    uint32_t base = this->sd_interval_ms_ / 1000;
-    uint32_t step = std::max(base, (to - from + npts - 1) / npts);
-    step = (step + base - 1) / base * base;  // multiple de l'intervalle d'enregistrement
-    // Groupes alignés sur l'horloge : une même période donne toujours la même moyenne,
-    // quel que soit le moment où on regarde.
-    from -= from % step;
-    std::string out;
-    char head[160];
-    snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%g,\"data\":[", entry->key,
-             (unsigned) from, (unsigned) step, h->scale);
-    out += head;
-    if (this->sd_->query(entry->key, from, to, step, out)) {
+  if (from && to > from) {
+    std::string data;
+    uint32_t start = 0, step = 0;
+    if (this->core_->sd_query(*entry, from, to, npts, start, step, data)) {
+      char head[160];
+      snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%g,\"data\":[", entry->key,
+               (unsigned) start, (unsigned) step, h->scale);
+      std::string out = head;
+      out += data;
       out += "]}";
       request->send(200, "application/json", out.c_str());
       return;
     }
   }
-#endif
   std::string out;
   out.reserve(96 + h->count * 7);
   char head[128];
   snprintf(head, sizeof(head), "{\"key\":\"%s\",\"interval\":%u,\"age\":%u,\"scale\":%g,\"data\":[", entry->key,
-           (unsigned) (this->interval_ms_ / 1000), (unsigned) ((millis() - this->last_push_ms_) / 1000), h->scale);
+           (unsigned) (this->core_->history_interval_ms() / 1000), (unsigned) (this->core_->history_age_ms() / 1000),
+           h->scale);
   out += head;
   // Du plus ancien au plus récent, valeurs entières (diviser par scale).
   size_t n = h->points.size();
@@ -386,6 +240,29 @@ void ChaletPage::send_history_(AsyncWebServerRequest *request) {
       snprintf(num, sizeof(num), "%d", p);
       out += num;
     }
+  }
+  out += "]}";
+  request->send(200, "application/json", out.c_str());
+}
+
+void ChaletPage::send_events_(AsyncWebServerRequest *request) {
+  std::vector<Event> events = this->core_->events_copy();
+  std::string out = "{\"e\":[";
+  out.reserve(32 + events.size() * 90);
+  bool first = true;
+  for (const auto &e : events) {
+    if (!first)
+      out += ',';
+    first = false;
+    char head[32];
+    snprintf(head, sizeof(head), "[%u,%u,\"", (unsigned) e.t, (unsigned) e.type);
+    out += head;
+    for (char c : e.text) {
+      if (c == '"' || c == '\\')
+        out += '\\';
+      out += c;
+    }
+    out += "\"]";
   }
   out += "]}";
   request->send(200, "application/json", out.c_str());

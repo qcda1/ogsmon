@@ -3,6 +3,25 @@
 Firmware ESPHome pour un ESP-WROOM-32 qui lit les deux MidNite Classic 150 par
 Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 
+## Deux variantes, un noyau commun
+
+| Variante | Fichier | Carte | Affichage |
+|---|---|---|---|
+| Sans écran | `chalet-esp32.yaml` | ESP32-WROOM (esp32dev) | site web local |
+| Avec écran | `chalet-waveshare5.yaml` (à venir) | Waveshare ESP32-S3-Touch-LCD-5 | écran tactile 800×480 (LVGL), sans site |
+
+Chaque variante assemble des morceaux communs (`packages:` d'ESPHome) :
+
+- `communs/noyau.yaml` : Wi-Fi, heure, Classic, SmartShunt, calculs, et le composant
+  `chalet_core` (historique en mémoire et sur carte SD, journal d'événements,
+  génératrice, réglages gardés en flash). Partagé par les deux variantes.
+- `communs/web.yaml` : site web (`chalet_page`), portail Wi-Fi et page /diag.
+- Le fichier de la variante : la carte, les broches de la carte SD et les valeurs
+  par défaut des réglages.
+
+Composants (`components/`) : `midnite_classic` (Modbus TCP), `chalet_core` (noyau, sans
+affichage) et `chalet_page` (pages web, qui lisent tout dans le noyau).
+
 ## Pages
 
 - **`/` (page d'accueil) :** page simplifiée faite pour le téléphone. L'Ensemble en
@@ -116,8 +135,8 @@ via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mett
 ## Installer
 
 1. Copier `secrets.yaml.exemple` en `secrets.yaml` et le remplir.
-2. Vérifier les adresses IP des Classic au début de `chalet-energie.yaml`.
-3. Brancher l'ESP32 en USB : `esphome run chalet-energie.yaml`.
+2. Vérifier les adresses IP des Classic au début de `chalet-esp32.yaml`.
+3. Brancher l'ESP32 en USB : `esphome run chalet-esp32.yaml`.
 4. Ouvrir `http://chalet-energie.local` (ou l'adresse IP de l'appareil).
 
 ## Wi-Fi

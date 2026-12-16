@@ -1,5 +1,5 @@
 // Journal d'événements (génératrice, changements de configuration) et suivi de la génératrice.
-#include "chalet_page.h"
+#include "chalet_core.h"
 
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
@@ -10,11 +10,11 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace esphome::chalet_page {
+namespace esphome::chalet_core {
 
-static const char *const TAG = "chalet_page.ev";
+static const char *const TAG = "chalet_core.ev";
 
-void ChaletPage::add_config_source(const char *label, text_sensor::TextSensor *s) {
+void ChaletCore::add_config_source(const char *label, text_sensor::TextSensor *s) {
   s->add_on_state_callback([this, label](const std::string &text) {
     if (text.empty())
       return;
@@ -27,7 +27,7 @@ void ChaletPage::add_config_source(const char *label, text_sensor::TextSensor *s
   });
 }
 
-void ChaletPage::add_event(uint8_t type, const std::string &text) {
+void ChaletCore::add_event(uint8_t type, const std::string &text) {
   Event e{now_epoch(), millis(), type, text};
   for (char &c : e.text) {
     if (c == '\t' || c == '\n' || c == '\r')
@@ -49,7 +49,7 @@ void ChaletPage::add_event(uint8_t type, const std::string &text) {
 }
 
 // Chaque seconde : génératrice, dates en attente, écriture sur la carte.
-void ChaletPage::events_tick_() {
+void ChaletCore::events_tick_() {
   this->gen_tick_();
 
   uint32_t now = now_epoch();
@@ -87,7 +87,7 @@ void ChaletPage::events_tick_() {
 }
 
 // Relit la fin du journal sur la carte, une fois, et y ajoute les événements pas encore écrits.
-void ChaletPage::load_events_() {
+void ChaletCore::load_events_() {
 #ifdef USE_CHALET_SD
   if (this->ev_loaded_ || this->sd_ == nullptr || !this->sd_->mounted())
     return;
@@ -139,7 +139,7 @@ static std::string energy_text(double wh) {
   return b;
 }
 
-std::string ChaletPage::gen_stop_text_(bool while_off) {
+std::string ChaletCore::gen_stop_text_(bool while_off) {
   // Sans mesure de la batterie (pas de WhizBang Jr), pas d'énergie affichée.
   std::string out = "Arrêt de la génératrice";
   if (!std::isnan(this->gen_wh_))
@@ -168,13 +168,13 @@ std::string ChaletPage::gen_stop_text_(bool while_off) {
   return out;
 }
 
-void ChaletPage::gen_save_() {
+void ChaletCore::gen_save_() {
   GenSaved s{this->gen_on_ ? 1u : 0u, this->gen_start_, static_cast<float>(this->gen_wh_)};
   this->gen_pref_.save(&s);
   this->gen_last_save_ms_ = millis();
 }
 
-void ChaletPage::gen_tick_() {
+void ChaletCore::gen_tick_() {
   if (this->gen_running_ == nullptr)
     return;
   uint32_t now_ms = millis();
@@ -245,29 +245,9 @@ void ChaletPage::gen_tick_() {
     this->gen_save_();
 }
 
-void ChaletPage::send_events_(AsyncWebServerRequest *request) {
-  std::string out = "{\"e\":[";
-  {
-    std::lock_guard<std::mutex> guard(this->ev_lock_);
-    out.reserve(32 + this->events_.size() * 90);
-    bool first = true;
-    for (const auto &e : this->events_) {
-      if (!first)
-        out += ',';
-      first = false;
-      char head[32];
-      snprintf(head, sizeof(head), "[%u,%u,\"", (unsigned) e.t, (unsigned) e.type);
-      out += head;
-      for (char c : e.text) {
-        if (c == '"' || c == '\\')
-          out += '\\';
-        out += c;
-      }
-      out += "\"]";
-    }
-  }
-  out += "]}";
-  request->send(200, "application/json", out.c_str());
+std::vector<Event> ChaletCore::events_copy() {
+  std::lock_guard<std::mutex> guard(this->ev_lock_);
+  return std::vector<Event>(this->events_.begin(), this->events_.end());
 }
 
-}  // namespace esphome::chalet_page
+}  // namespace esphome::chalet_core
