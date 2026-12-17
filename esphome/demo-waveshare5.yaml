@@ -66,6 +66,9 @@ esp32:
     sdkconfig_options:
       # Recommandé pour les écrans RGB : moins de scintillement pendant le Wi-Fi.
       CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      # Essai : WPA2 seulement (certains routeurs WPA2/WPA3 refusent l'ESP32-S3
+      # avec « Authentication Failed »).
+      CONFIG_ESP_WIFI_ENABLE_WPA3_SAE: n
 
 psram:
   mode: octal
