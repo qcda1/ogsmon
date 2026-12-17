@@ -1,0 +1,437 @@
+# Démonstration autonome du Waveshare ESP32-S3-Touch-LCD-5 (800×480, tactile)
+#
+# Ne lit AUCUN appareil (ni Classic ni SmartShunt) : les valeurs de batterie sont
+# simulées. Sert à vérifier l'écran, le tactile, l'horloge (RTC) et le Wi-Fi avant la
+# vraie variante écran (chalet-waveshare5.yaml, à venir).
+#
+# Installer (carte branchée en USB-C, port « USB ») :
+#   esphome run demo-waveshare5.yaml
+# Utilise le même secrets.yaml que chalet-esp32.yaml (wifi_ssid, wifi_password,
+# ap_password, ota_password). Sans Wi-Fi, tout fonctionne quand même, sauf
+# « Prendre l'heure d'Internet ».
+#
+# Trois pages (onglets en haut, ou glisser) :
+#   Batterie : jauge d'état de charge simulée, boutons +/-, interrupteur Génératrice,
+#              compteur de touchers
+#   Clavier  : zone de texte et clavier tactile (comme pour les réglages à venir)
+#   Horloge  : heure du RTC de la carte, réglage par Internet (SNTP) vers le RTC
+
+substitutions:
+  nom: demo-ecran
+
+esphome:
+  name: ${nom}
+  friendly_name: Démo écran chalet
+  on_boot:
+    priority: 600
+    then:
+      # Reprendre l'heure gardée par le RTC (pile CR927) dès le démarrage.
+      - pcf85063.read_time:
+          id: rtc
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Recommandé pour les écrans RGB : moins de scintillement pendant le Wi-Fi.
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  id: wifi_id
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: Demo-Ecran
+    password: !secret ap_password
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# --- Matériel de la carte ---
+
+i2c:
+  sda: GPIO8
+  scl: GPIO9
+  scan: true
+  frequency: 400kHz
+
+# Expandeur CH422G : réinitialisation du tactile (EXIO1), rétroéclairage (EXIO2),
+# réinitialisation de l'écran (EXIO3), CS de la carte SD (EXIO4).
+ch422g:
+  - id: expandeur
+
+time:
+  - platform: pcf85063
+    id: rtc
+    update_interval: never
+  - platform: sntp
+    id: heure_internet
+    timezone: America/Toronto
+    on_time_sync:
+      # Heure reçue d'Internet : la garder aussi dans le RTC.
+      - pcf85063.write_time:
+          id: rtc
+
+# Écran RGB 800×480. Même brochage que la 4,3 po de Waveshare (modèle prédéfini).
+display:
+  - platform: mipi_rgb
+    id: ecran
+    model: ESP32-S3-TOUCH-LCD-4.3
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: gt911
+    id: tactile
+    display: ecran
+    interrupt_pin: GPIO4
+    reset_pin:
+      ch422g: expandeur
+      number: 1
+
+# --- Valeurs simulées ---
+
+globals:
+  - id: soc
+    type: float
+    initial_value: "62"
+  - id: touches
+    type: int
+    initial_value: "0"
+  - id: generatrice
+    type: bool
+    initial_value: "false"
+
+interval:
+  # Simulation : la génératrice recharge (+0,5 %/2 s), sinon la batterie se vide lentement.
+  - interval: 2s
+    then:
+      - lambda: |-
+          id(soc) += id(generatrice) ? 0.5f : -0.1f;
+          if (id(soc) > 100) id(soc) = 100;
+          if (id(soc) < 0) id(soc) = 0;
+      - script.execute: afficher_batterie
+  - interval: 1s
+    then:
+      - lvgl.label.update:
+          id: lbl_heure
+          text: !lambda |-
+            auto t = id(rtc).now();
+            if (!t.is_valid()) return std::string("Heure inconnue");
+            return t.strftime("%H:%M:%S");
+      - lvgl.label.update:
+          id: lbl_date
+          text: !lambda |-
+            auto t = id(rtc).now();
+            if (!t.is_valid()) return std::string("Régler l'heure par Internet ci-dessous");
+            return t.strftime("%Y-%m-%d");
+      - lvgl.label.update:
+          id: lbl_wifi
+          text: !lambda |-
+            if (id(wifi_id).is_connected()) return std::string("Wi-Fi : connecté");
+            return std::string("Wi-Fi : non connecté");
+
+script:
+  - id: afficher_batterie
+    then:
+      - lvgl.arc.update:
+          id: arc_soc
+          value: !lambda return (int) id(soc);
+      - lvgl.label.update:
+          id: lbl_soc
+          text: !lambda |-
+            char b[16];
+            snprintf(b, sizeof(b), "%.0f %%", id(soc));
+            return std::string(b);
+      - lvgl.label.update:
+          id: lbl_puissance
+          text: !lambda |-
+            // Puissance simulée : recharge si la génératrice tourne, consommation sinon.
+            char b[48];
+            if (id(generatrice)) snprintf(b, sizeof(b), "Recharge : %d W", 2400 + (int) (millis() / 1000 % 7) * 30);
+            else snprintf(b, sizeof(b), "Consommation : %d W", 350 + (int) (millis() / 1000 % 5) * 40);
+            return std::string(b);
+
+# --- Interface ---
+
+# Polices avec les accents français (les polices intégrées de LVGL n'ont que l'ASCII).
+# Téléchargées de Google Fonts à la compilation.
+font:
+  - {id: police_20, file: "gfonts://Montserrat", size: 20, glyphsets: [GF_Latin_Core]}
+  - {id: police_24, file: "gfonts://Montserrat", size: 24, glyphsets: [GF_Latin_Core]}
+  - {id: police_48, file: "gfonts://Montserrat", size: 48, glyphs: "0123456789 %:-"}
+
+lvgl:
+  displays: [ecran]
+  touchscreens: [tactile]
+  buffer_size: 25%
+  default_font: police_20
+  theme:
+    button:
+      bg_color: 0x2B313B
+      text_color: 0xE8EAED
+      radius: 12
+      pressed:
+        bg_color: 0x58A6FF
+  style_definitions:
+    - id: carte
+      bg_color: 0x1D2128
+      border_color: 0x2B313B
+      border_width: 1
+      radius: 14
+      pad_all: 14
+  pages:
+    - id: page_principale
+      bg_color: 0x14171C
+      widgets:
+        - tabview:
+            id: onglets
+            position: TOP
+            size: 56
+            bg_color: 0x14171C
+            tabs:
+              # ---------- Batterie ----------
+              - name: Batterie
+                id: tab_batterie
+                widgets:
+                  - obj:
+                      styles: carte
+                      x: 0
+                      y: 0
+                      width: 360
+                      height: 340
+                      widgets:
+                        - label:
+                            text: "État de charge (simulé)"
+                            text_color: 0x9AA3AE
+                            align: TOP_MID
+                        - arc:
+                            id: arc_soc
+                            align: CENTER
+                            y: 10
+                            width: 240
+                            height: 240
+                            min_value: 0
+                            max_value: 100
+                            value: 62
+                            adjustable: false
+                            arc_width: 22
+                            arc_color: 0x2B313B
+                            indicator:
+                              arc_width: 22
+                              arc_color: 0x3FB950
+                            knob:
+                              opa: TRANSP
+                        - label:
+                            id: lbl_soc
+                            align: CENTER
+                            y: 10
+                            text: "62 %"
+                            text_font: police_48
+                            text_color: 0xE8EAED
+                  - obj:
+                      styles: carte
+                      x: 380
+                      y: 0
+                      width: 380
+                      height: 340
+                      layout:
+                        type: FLEX
+                        flex_flow: COLUMN
+                        pad_row: 14
+                      widgets:
+                        - label:
+                            id: lbl_puissance
+                            text: "Consommation : 350 W"
+                            text_font: police_24
+                            text_color: 0xE8EAED
+                        - obj:
+                            width: 100%
+                            height: SIZE_CONTENT
+                            bg_opa: TRANSP
+                            border_width: 0
+                            pad_all: 0
+                            layout:
+                              type: FLEX
+                              flex_flow: ROW
+                              pad_column: 14
+                            widgets:
+                              - button:
+                                  width: 160
+                                  height: 64
+                                  on_click:
+                                    - lambda: id(soc) = std::max(0.0f, id(soc) - 10);
+                                    - script.execute: afficher_batterie
+                                  widgets:
+                                    - label:
+                                        text: "-10 %"
+                                        text_font: police_24
+                                        align: CENTER
+                              - button:
+                                  width: 160
+                                  height: 64
+                                  on_click:
+                                    - lambda: id(soc) = std::min(100.0f, id(soc) + 10);
+                                    - script.execute: afficher_batterie
+                                  widgets:
+                                    - label:
+                                        text: "+10 %"
+                                        text_font: police_24
+                                        align: CENTER
+                        - obj:
+                            width: 100%
+                            height: SIZE_CONTENT
+                            bg_opa: TRANSP
+                            border_width: 0
+                            pad_all: 0
+                            layout:
+                              type: FLEX
+                              flex_flow: ROW
+                              flex_align_cross: CENTER
+                              pad_column: 16
+                            widgets:
+                              - switch:
+                                  id: sw_gen
+                                  width: 90
+                                  height: 46
+                                  checked:
+                                    bg_color: 0xF5B400
+                                  on_value:
+                                    - lambda: id(generatrice) = x;
+                                    - lvgl.label.update:
+                                        id: lbl_gen
+                                        text: !lambda |-
+                                          return x ? std::string("Génératrice : en marche") : std::string("Génératrice : arrêtée");
+                                    - script.execute: afficher_batterie
+                              - label:
+                                  id: lbl_gen
+                                  text: "Génératrice : arrêtée"
+                                  text_font: police_20
+                                  text_color: 0xE8EAED
+                        - button:
+                            width: 100%
+                            height: 64
+                            on_click:
+                              - lambda: id(touches) += 1;
+                              - lvgl.label.update:
+                                  id: lbl_touches
+                                  text: !lambda |-
+                                    return std::string("Touché ") + std::to_string(id(touches)) + " fois";
+                            widgets:
+                              - label:
+                                  id: lbl_touches
+                                  text: "Toucher ici"
+                                  text_font: police_24
+                                  align: CENTER
+
+              # ---------- Clavier ----------
+              - name: Clavier
+                id: tab_clavier
+                widgets:
+                  - label:
+                      x: 0
+                      y: 0
+                      text: "Essai de saisie (comme l'adresse IP d'un Classic) :"
+                      text_font: police_20
+                      text_color: 0xE8EAED
+                  - textarea:
+                      id: zone_texte
+                      x: 0
+                      y: 34
+                      width: 520
+                      height: 54
+                      one_line: true
+                      placeholder_text: "ex. 192.168.20.10"
+                      text_font: police_24
+                  - button:
+                      x: 540
+                      y: 34
+                      width: 220
+                      height: 54
+                      on_click:
+                        - lvgl.label.update:
+                            id: lbl_saisie
+                            text: !lambda |-
+                              return std::string("Reçu : ") + lv_textarea_get_text(id(zone_texte));
+                      widgets:
+                        - label:
+                            text: "Valider"
+                            text_font: police_24
+                            align: CENTER
+                  - label:
+                      id: lbl_saisie
+                      x: 0
+                      y: 96
+                      text: ""
+                      text_font: police_20
+                      text_color: 0x3FB950
+                  - keyboard:
+                      id: clavier
+                      textarea: zone_texte
+                      align: BOTTOM_MID
+                      width: 100%
+                      height: 250
+
+              # ---------- Horloge ----------
+              - name: Horloge
+                id: tab_horloge
+                widgets:
+                  - obj:
+                      styles: carte
+                      align: TOP_MID
+                      width: 760
+                      height: 340
+                      layout:
+                        type: FLEX
+                        flex_flow: COLUMN
+                        flex_align_cross: CENTER
+                        pad_row: 16
+                      widgets:
+                        - label:
+                            id: lbl_heure
+                            text: "--:--:--"
+                            text_font: police_48
+                            text_color: 0xE8EAED
+                        - label:
+                            id: lbl_date
+                            text: ""
+                            text_font: police_24
+                            text_color: 0x9AA3AE
+                        - label:
+                            id: lbl_wifi
+                            text: ""
+                            text_font: police_20
+                            text_color: 0x9AA3AE
+                        - button:
+                            width: 460
+                            height: 64
+                            on_click:
+                              - lambda: id(heure_internet).update();
+                              - lvgl.label.update:
+                                  id: lbl_sync
+                                  text: !lambda |-
+                                    if (!id(wifi_id).is_connected()) return std::string("Pas de Wi-Fi : impossible");
+                                    return std::string("Demande envoyée... (l'heure s'ajuste en quelques secondes)");
+                            widgets:
+                              - label:
+                                  text: "Prendre l'heure d'Internet"
+                                  text_font: police_24
+                                  align: CENTER
+                        - label:
+                            id: lbl_sync
+                            text: ""
+                            text_font: police_20
+                            text_color: 0xF5B400
