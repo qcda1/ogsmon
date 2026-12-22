@@ -20,9 +20,9 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
-namespace esphome::chalet_page {
+namespace esphome::chalet_core {
 
-static const char *const TAG = "chalet_page.sd";
+static const char *const TAG = "chalet_core.sd";
 static const char *const MOUNT = "/sd";
 static const char *const DIR_PATH = "/sd/H";
 static const char *const EVENTS_PATH = "/sd/EVENTS.TXT";
@@ -302,6 +302,6 @@ bool SdLog::read_events_tail(size_t max_bytes, std::string &out) {
   return true;
 }
 
-}  // namespace esphome::chalet_page
+}  // namespace esphome::chalet_core
 
 #endif  // USE_CHALET_SD

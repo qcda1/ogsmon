@@ -1,0 +1,32 @@
+# Site web (variante sans écran) : page d'accueil, Réglages, Diagnostic, portail Wi-Fi.
+# Page d'accueil simplifiée (/) avec historique ; la page standard d'ESPHome, avec le
+# journal, est à /diag (avec un bouton Accueil). Inclus par chalet-esp32.yaml.
+
+# Point d'accès « Chalet-Energie » : page pour choisir le Wi-Fi.
+captive_portal:
+
+web_server:
+  id: ws
+  port: 80
+  version: 3
+  local: true          # aucun fichier tiré d'Internet
+
+chalet_page:
+  id: page
+  # Groupes de la page /diag, dans cet ordre (les capteurs sont dans noyau.yaml).
+  diag_groups:
+    - name: Ensemble
+      weight: 10
+      entities: [soc, ptot, etot, ibat, ah]
+    - name: Charges (SmartShunt)
+      weight: 15
+      entities: [load_p, load_i, load_v]
+    - name: CLASSIC1
+      weight: 20
+      entities: [c1_state, c1_power, c1_rest, c1_aux1, c1_vbat, c1_vpv, c1_i, c1_today, c1_t, c1_aux1_mode, c1_aux1_fn, c1_aux1_lo, c1_aux1_hi, gen_p]
+    - name: CLASSIC2
+      weight: 30
+      entities: [c2_state, c2_power, c2_rest, c2_vpv, c2_i, c2_today, c2_t]
+    - name: Diagnostic
+      weight: 100
+      entities: [mem_libre, mem_bloc, wifi_rssi, c1_config, c2_config, shunt_ok, c1_ok, c1_wbjr, c2_ok]

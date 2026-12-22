@@ -1,60 +1,16 @@
-// Page /reglages : réglages de l'installation, gardés en flash.
-// Permet d'utiliser le même firmware dans un autre chalet sans ESPHome.
+// Page /reglages : formulaire des réglages de l'installation (gardés en flash par le noyau).
 #include "chalet_page.h"
 
 #include "esphome/core/application.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-#include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstring>
 
 namespace esphome::chalet_page {
 
-static const char *const TAG = "chalet_page.cfg";
-
-bool ChaletPage::shunt_enabled_() const {
-  for (uint8_t b : this->settings_.mac) {
-    if (b != 0)
-      return true;
-  }
-  return false;
-}
-
-// Lit les réglages en flash (sinon ceux du YAML) et les applique aux appareils.
-// Appelé dans setup(), avant celui des Classic.
-void ChaletPage::load_settings_() {
-  this->settings_pref_ = global_preferences->make_preference<Settings>(fnv1_hash("chalet_cfg"), true);
-  Settings saved{};
-  if (this->settings_pref_.load(&saved) && saved.version == SETTINGS_VERSION) {
-    saved.classic1[sizeof(saved.classic1) - 1] = 0;
-    saved.classic2[sizeof(saved.classic2) - 1] = 0;
-    this->settings_ = saved;
-    ESP_LOGI(TAG, "Réglages lus en flash");
-  }
-  this->password_pref_ = global_preferences->make_preference<Password>(fnv1_hash("chalet_pwd"), true);
-  if (!this->password_pref_.load(&this->password_))
-    this->password_ = {};
-  this->password_.text[sizeof(this->password_.text) - 1] = 0;
-  if (this->apply_c1_)
-    this->apply_c1_(this->settings_.classic1);
-  if (this->apply_c2_)
-    this->apply_c2_(this->settings_.classic2);
-  if (this->apply_shunt_) {
-    uint64_t mac = 0;
-    for (uint8_t b : this->settings_.mac)
-      mac = (mac << 8) | b;
-    std::array<uint8_t, 16> key;
-    memcpy(key.data(), this->settings_.key, 16);
-    this->apply_shunt_(mac, key);
-  }
-  ESP_LOGI(TAG, "CLASSIC1 %s, CLASSIC2 %s, SmartShunt %s, génératrice %s, batterie %u Ah",
-           this->settings_.classic1[0] ? this->settings_.classic1 : "absent",
-           this->settings_.classic2[0] ? this->settings_.classic2 : "absent", this->shunt_enabled_() ? "oui" : "non",
-           this->settings_.aux_fn ? "oui" : "non", this->settings_.capacity_ah);
-}
+using namespace chalet_core;
 
 static void html_escape(std::string &out, const char *s) {
   for (; *s; s++) {
@@ -86,18 +42,9 @@ static const char *const PAGE_HEAD =
     ".err{border-color:#f85149;color:#f85149}"
     "</style></head><body><main><p><a href='/'>&lsaquo; Accueil</a></p><h1>Réglages</h1>";
 
-void ChaletPage::reset_password() {
-  if (this->password_.text[0] == 0)
-    return;
-  this->password_ = {};
-  this->password_pref_.save(&this->password_);
-  global_preferences->sync();
-  this->add_event(EV_SETTING, "Mot de passe de la page Réglages effacé (bouton BOOT)");
-}
-
 // Authentification « Basic » du navigateur : seul le mot de passe compte (nom au choix).
 bool ChaletPage::check_password_(AsyncWebServerRequest *request) {
-  if (this->password_.text[0] == 0)
+  if (!this->core_->has_password())
     return true;
   auto header = request->get_header("Authorization");
   if (header.has_value() && header->rfind("Basic ", 0) == 0) {
@@ -105,7 +52,7 @@ bool ChaletPage::check_password_(AsyncWebServerRequest *request) {
     size_t n = base64_decode(header->substr(6), buf, sizeof(buf) - 1);
     buf[n] = 0;
     const char *colon = strchr(reinterpret_cast<const char *>(buf), ':');
-    if (colon != nullptr && strcmp(colon + 1, this->password_.text) == 0)
+    if (colon != nullptr && this->core_->password_ok(colon + 1))
       return true;
   }
   AsyncWebServerResponse *response = request->beginResponse(
@@ -120,7 +67,7 @@ bool ChaletPage::check_password_(AsyncWebServerRequest *request) {
 void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
   if (!this->check_password_(request))
     return;
-  const Settings &st = this->settings_;
+  const Settings &st = this->core_->settings();
   std::string out = PAGE_HEAD;
   out += "<form method=post action='/reglages'>"
          "<fieldset><legend>Contrôleurs MidNite Classic</legend>"
@@ -134,7 +81,7 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
          "<fieldset><legend>SmartShunt Victron (Bluetooth)</legend>"
          "<label for=mac>Adresse MAC</label><input type=text id=mac name=mac autocomplete=off "
          "placeholder='AA:BB:CC:DD:EE:FF' value=\"";
-  if (this->shunt_enabled_()) {
+  if (this->core_->shunt_enabled()) {
     char b[20];
     snprintf(b, sizeof(b), "%02X:%02X:%02X:%02X:%02X:%02X", st.mac[0], st.mac[1], st.mac[2], st.mac[3], st.mac[4],
              st.mac[5]);
@@ -142,7 +89,7 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
   }
   out += "\"><label for=key>Clé de chiffrement (32 caractères)</label>"
          "<input type=password id=key name=key autocomplete=off placeholder='";
-  out += this->shunt_enabled_() ? "inchangée" : "";
+  out += this->core_->shunt_enabled() ? "inchangée" : "";
   out += "'><p class=note>Laisser l'adresse vide s'il n'y a pas de SmartShunt. Adresse et clé : application "
          "VictronConnect, SmartShunt, réglages, Produit, « Données instantanées » (Instant readout).</p></fieldset>"
          "<fieldset><legend>Génératrice</legend><label class=chk><input type=checkbox name=gen value=1";
@@ -156,9 +103,9 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
   out += "\"></fieldset><fieldset><legend>Mot de passe de cette page</legend>"
          "<label for=pwd>Nouveau mot de passe</label>"
          "<input type=password id=pwd name=pwd autocomplete=new-password maxlength=32 placeholder='";
-  out += this->password_.text[0] ? "inchangé" : "aucun : page non protégée";
+  out += this->core_->has_password() ? "inchangé" : "aucun : page non protégée";
   out += "'>";
-  if (this->password_.text[0])
+  if (this->core_->has_password())
     out += "<label class=chk><input type=checkbox name=nopwd value=1> Supprimer le mot de passe</label>";
   out += "<p class=note>Le navigateur le demande à l'ouverture de cette page (nom d'utilisateur au choix). "
          "Oublié : tenir le bouton BOOT de l'ESP32 enfoncé 10 secondes.</p></fieldset>"
@@ -170,64 +117,19 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
   request->send(response);
 }
 
-static bool valid_host(const std::string &h) {
-  if (h.size() >= sizeof(Settings::classic1))
-    return false;
-  for (char c : h) {
-    if (!isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-')
-      return false;
-  }
-  return true;
-}
-
-static std::string trim(std::string s) {
-  size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
-  return a == std::string::npos ? "" : s.substr(a, b - a + 1);
-}
-
-static bool parse_hex(const std::string &s, uint8_t *out, size_t n) {
-  std::string hex;
-  for (char c : s) {
-    if (isxdigit(static_cast<unsigned char>(c))) {
-      hex += c;
-    } else if (c != ':' && c != '-' && c != ' ') {
-      return false;
-    }
-  }
-  if (hex.size() != 2 * n)
-    return false;
-  for (size_t i = 0; i < n; i++)
-    out[i] = static_cast<uint8_t>(strtoul(hex.substr(2 * i, 2).c_str(), nullptr, 16));
-  return true;
-}
-
 void ChaletPage::save_settings_(AsyncWebServerRequest *request) {
   if (!this->check_password_(request))
     return;
-  Settings st = this->settings_;
-  Password pw = this->password_;
-  std::string new_pwd = request->arg("pwd");
-  if (request->arg("nopwd") == "1") {
-    pw = {};
-  } else if (!new_pwd.empty()) {
-    snprintf(pw.text, sizeof(pw.text), "%s", new_pwd.c_str());
-  }
-  std::string c1 = trim(request->arg("c1")), c2 = trim(request->arg("c2"));
-  std::string mac = trim(request->arg("mac")), key = trim(request->arg("key"));
-  const char *error = nullptr;
-  if (new_pwd.size() > 32) {
-    error = "Mot de passe trop long (32 caractères au plus).";
-  } else if (c1.empty() || !valid_host(c1) || !valid_host(c2)) {
-    error = "Adresse IP invalide (le CLASSIC1 est obligatoire).";
-  } else if (mac.empty()) {
-    memset(st.mac, 0, sizeof(st.mac));
-  } else if (!parse_hex(mac, st.mac, 6)) {
-    error = "Adresse MAC du SmartShunt invalide (ex. AA:BB:CC:DD:EE:FF).";
-  } else if (!key.empty() && !parse_hex(key, st.key, 16)) {
-    error = "Clé du SmartShunt invalide : 32 caractères de 0-9 et A-F.";
-  } else if (key.empty() && !this->shunt_enabled_()) {
-    error = "Entrer la clé de chiffrement du SmartShunt.";
-  }
+  SettingsInput in;
+  in.classic1 = request->arg("c1");
+  in.classic2 = request->arg("c2");
+  in.mac = request->arg("mac");
+  in.key = request->arg("key");
+  in.generator = request->arg("gen") == "1";
+  in.capacity_ah = strtoul(request->arg("cap").c_str(), nullptr, 10);
+  in.password = request->arg("pwd");
+  in.remove_password = request->arg("nopwd") == "1";
+  const char *error = this->core_->apply_settings(in);
   if (error != nullptr) {
     std::string out = PAGE_HEAD;
     out += "<p class='msg err'>";
@@ -236,28 +138,11 @@ void ChaletPage::save_settings_(AsyncWebServerRequest *request) {
     request->send(400, "text/html", out.c_str());
     return;
   }
-  snprintf(st.classic1, sizeof(st.classic1), "%s", c1.c_str());
-  snprintf(st.classic2, sizeof(st.classic2), "%s", c2.c_str());
-  st.aux_fn = request->arg("gen") == "1" ? 23 : 0;
-  st.capacity_ah = static_cast<uint16_t>(std::min(20000UL, strtoul(request->arg("cap").c_str(), nullptr, 10)));
-  st.version = SETTINGS_VERSION;
-
   std::string out = PAGE_HEAD;
   out += "<p class=msg>Réglages enregistrés. L'appareil redémarre ; la page d'accueil revient dans une "
          "trentaine de secondes.</p><p><a href='/'>Accueil</a></p>"
          "<script>setTimeout(function(){location.href='/'},30000)</script></main></body></html>";
   request->send(200, "text/html", out.c_str());
-
-  // Enregistrer et redémarrer depuis la boucle principale (pas depuis le serveur web).
-  this->defer([this, st, pw]() {
-    this->settings_ = st;
-    this->settings_pref_.save(&this->settings_);
-    this->password_ = pw;
-    this->password_pref_.save(&this->password_);
-    global_preferences->sync();
-    this->add_event(EV_SETTING, "Réglages de l'appareil modifiés par la page Réglages");
-    this->set_timeout(2000, []() { App.safe_reboot(); });
-  });
 }
 
 }  // namespace esphome::chalet_page

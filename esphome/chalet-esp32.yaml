@@ -1,0 +1,49 @@
+# Surveillance du système électrique du chalet — variante SANS ÉCRAN (site web)
+# Carte : ESP-WROOM-32 (esp32dev). Page web locale : http://chalet-energie.local
+# (diagnostic et journal : http://chalet-energie.local/diag)
+#
+# Wi-Fi : se connecte au routeur du chalet. Si la connexion échoue (ou n'est pas
+# configurée), l'appareil ouvre son propre réseau « Chalet-Energie » ; s'y
+# connecter avec un téléphone affiche une page pour choisir le Wi-Fi.
+#
+# Ce fichier assemble : communs/noyau.yaml (lecture des appareils, calculs, journal)
+# + communs/web.yaml (site web) + ce qui est propre à la carte (ci-dessous).
+
+# Les réglages ci-dessous sont des valeurs par défaut : la page « Réglages »
+# (http://chalet-energie.local/reglages) les remplace sans recompiler.
+substitutions:
+  classic1_ip: 192.168.20.10   # Classic primaire, avec le WhizBang Jr (SOC)
+  classic2_ip: 192.168.20.12   # "" s'il n'y a pas de CLASSIC2
+  capacite_batterie_ah: "0"    # capacité totale de la batterie (Ah), 0 = inconnue
+
+packages:
+  noyau: !include communs/noyau.yaml
+  web: !include communs/web.yaml
+
+esphome:
+  name: chalet-energie
+  friendly_name: Énergie du chalet
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+  # Lecture des appareils Victron en Bluetooth (« instant readout »), version figée.
+  - source: github://Fabian-Schmidt/esphome-victron_ble@3e317e637735e36115bdb415e373200929f89bb3
+    components: [victron_ble]
+
+chalet_core:
+  # Historique long sur carte SD (module SPI alimenté en 5 V, carte FAT32 ≤ 32 Go).
+  # Un point aux 30 s par courbe, un fichier par jour, gardé 12 mois.
+  sd_card:
+    cs_pin: 5
+    clk_pin: 18
+    mosi_pin: 23
+    miso_pin: 19
+    interval: 30s
+    retention: 365d

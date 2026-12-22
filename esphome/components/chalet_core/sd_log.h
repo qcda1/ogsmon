@@ -10,7 +10,7 @@
 
 #include "sd_protocol_types.h"  // sdmmc_card_t (ESP-IDF)
 
-namespace esphome::chalet_page {
+namespace esphome::chalet_core {
 
 // Journal de l'historique sur carte SD (SPI), un fichier binaire par jour (UTC) :
 //   /sd/H/AAAAMMJJ.BIN
@@ -75,6 +75,6 @@ class SdLog {
   std::mutex lock_;
 };
 
-}  // namespace esphome::chalet_page
+}  // namespace esphome::chalet_core
 
 #endif  // USE_CHALET_SD

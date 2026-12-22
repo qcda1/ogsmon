@@ -1,35 +1,11 @@
-# Surveillance du système électrique du chalet
-# Étape 1 : MidNite Classic 150 (Modbus TCP) · Étape 2 : SmartShunt Victron (Bluetooth)
-# Carte : ESP-WROOM-32 (esp32dev). Page web locale : http://chalet-energie.local
-# (diagnostic et journal : http://chalet-energie.local/diag)
+# Noyau commun aux deux variantes (site web ou écran) : lecture des Classic et du
+# SmartShunt, calculs, génératrice, journal, historique et réglages (chalet_core).
+# Inclus par chalet-esp32.yaml et chalet-waveshare5.yaml ; ne pas compiler seul.
+# La carte, la carte SD et l'interface (site ou écran) sont dans le fichier de la variante.
 #
-# Wi-Fi : se connecte au routeur du chalet. Si la connexion échoue (ou n'est pas
-# configurée), l'appareil ouvre son propre réseau « Chalet-Energie » ; s'y
-# connecter avec un téléphone affiche une page pour choisir le Wi-Fi.
-
-# Les réglages ci-dessous sont des valeurs par défaut : la page « Réglages »
-# (http://chalet-energie.local/reglages) les remplace sans recompiler.
-substitutions:
-  classic1_ip: 192.168.20.10   # Classic primaire, avec le WhizBang Jr (SOC)
-  classic2_ip: 192.168.20.12   # "" s'il n'y a pas de CLASSIC2
-  capacite_batterie_ah: "0"    # capacité totale de la batterie (Ah), 0 = inconnue
-
-esphome:
-  name: chalet-energie
-  friendly_name: Énergie du chalet
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
-
-external_components:
-  - source:
-      type: local
-      path: components
-  # Lecture des appareils Victron en Bluetooth (« instant readout »), version figée.
-  - source: github://Fabian-Schmidt/esphome-victron_ble@3e317e637735e36115bdb415e373200929f89bb3
-    components: [victron_ble]
+# Le fichier de la variante déclare aussi external_components (chemins relatifs à lui).
+# Substitutions attendues (valeurs par défaut des Réglages) : classic1_ip, classic2_ip,
+# capacite_batterie_ah.
 
 logger:
   logs:
@@ -42,9 +18,6 @@ wifi:
     ssid: Chalet-Energie
     password: !secret ap_password
 
-captive_portal:
-
-# Heure : par Internet (cellulaire du routeur) ; à défaut, la page donne l'heure du téléphone.
 time:
   - platform: sntp
     id: heure
@@ -57,44 +30,11 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
-web_server:
-  id: ws
-  port: 80
-  version: 3
-  local: true          # aucun fichier tiré d'Internet
-  sorting_groups:
-    - id: grp_total
-      name: Ensemble
-      sorting_weight: 10
-    - id: grp_c1
-      name: CLASSIC1
-      sorting_weight: 20
-    - id: grp_c2
-      name: CLASSIC2
-      sorting_weight: 30
-    - id: grp_shunt
-      name: Charges (SmartShunt)
-      sorting_weight: 15
-    - id: grp_diag
-      name: Diagnostic
-      sorting_weight: 100
-
-# Page d'accueil simplifiée (/) avec historique de 12 h gardé dans l'ESP32.
-# La page standard d'ESPHome, avec le journal, est à /diag (avec un bouton Accueil).
-chalet_page:
-  id: page
+chalet_core:
+  id: noyau
   history:
     interval: 1min
     size: 720          # 720 × 1 min = 12 h en mémoire, utilisé si la carte SD est absente
-  # Historique long sur carte SD (module SPI alimenté en 5 V, carte FAT32 ≤ 32 Go).
-  # Un point aux 30 s par courbe, un fichier par jour, gardé 12 mois.
-  sd_card:
-    cs_pin: 5
-    clk_pin: 18
-    mosi_pin: 23
-    miso_pin: 19
-    interval: 30s
-    retention: 365d
   sensors:
     - {key: soc,    sensor: soc,      history: true}
     - {key: ptot,   sensor: ptot,     history: true}
@@ -131,7 +71,7 @@ chalet_page:
     - {key: c2_ok, sensor: c2_ok}
     - {key: aux1,  sensor: c1_aux1}
     - {key: wbjr,  sensor: c1_wbjr}
-  # Réglages par défaut (remplacés par la page /reglages, gardés en flash).
+  # Réglages par défaut (remplacés par les Réglages du site ou de l'écran, gardés en flash).
   settings:
     classic1: {id: classic1, host: "${classic1_ip}"}
     classic2: {id: classic2, host: "${classic2_ip}"}
@@ -139,7 +79,7 @@ chalet_page:
     smartshunt: {id: shunt, mac: !secret smartshunt_mac, key: !secret smartshunt_key}
     generator: true            # génératrice sur AUX1 du CLASSIC1 (fonction 23 attendue)
     battery_capacity: ${capacite_batterie_ah}
-  # Journal au bas de la page (gardé sur la carte SD) : démarrages et arrêts de la
+  # Journal d'événements (gardé sur la carte SD) : démarrages et arrêts de la
   # génératrice (sortie AUX1 du CLASSIC1) et changements de configuration (en rouge).
   events:
     generator:
@@ -155,14 +95,14 @@ esp32_ble_tracker:
   scan_parameters:
     active: false      # l'instant readout n'a besoin que des annonces passives
 
-# Adresse et clé réelles : réglages de chalet_page (page /reglages).
+# Adresse et clé réelles : réglages du noyau (page ou écran Réglages).
 victron_ble:
   - id: shunt
     mac_address: "00:00:00:00:00:00"
     bindkey: "00000000000000000000000000000000"
 
 midnite_classic:
-  # Adresses : réglages de chalet_page (page /reglages).
+  # Adresses : réglages du noyau (page ou écran Réglages).
   - id: classic1
     update_interval: 10s
   - id: classic2
@@ -184,7 +124,6 @@ sensor:
       - multiply: -1             # positif = consommation
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
-    web_server: {sorting_group_id: grp_shunt, sorting_weight: 1}
   - platform: victron_ble
     victron_ble_id: shunt
     name: Courant des charges
@@ -198,7 +137,6 @@ sensor:
       - multiply: -1
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
-    web_server: {sorting_group_id: grp_shunt, sorting_weight: 2}
   - platform: victron_ble
     victron_ble_id: shunt
     name: Tension (SmartShunt)
@@ -208,87 +146,68 @@ sensor:
     filters:
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
-    web_server: {sorting_group_id: grp_shunt, sorting_weight: 3}
 
   - platform: midnite_classic
     midnite_classic_id: classic1
     soc:
       name: État de charge batterie
       id: soc
-      web_server: {sorting_group_id: grp_total, sorting_weight: 1}
     whizbang_current:
       name: Courant batterie (shunt)
       id: ibat
-      web_server: {sorting_group_id: grp_total, sorting_weight: 4}
     remaining_amp_hours:
       name: Ah restants
       id: ah
-      web_server: {sorting_group_id: grp_total, sorting_weight: 5}
     battery_voltage:
       name: CLASSIC1 tension batterie
       id: c1_vbat
-      web_server: {sorting_group_id: grp_c1}
     power:
       name: CLASSIC1 puissance
       id: c1_power
-      web_server: {sorting_group_id: grp_c1, sorting_weight: 1}
     pv_voltage:
       name: CLASSIC1 tension PV
       id: c1_vpv
-      web_server: {sorting_group_id: grp_c1}
     battery_current:
       name: CLASSIC1 courant de charge
       id: c1_i
-      web_server: {sorting_group_id: grp_c1}
     energy_today:
       name: CLASSIC1 énergie aujourd'hui
       id: c1_today
-      web_server: {sorting_group_id: grp_c1}
     fet_temperature:
       name: CLASSIC1 température FET
       id: c1_t
-      web_server: {sorting_group_id: grp_c1}
     # Réglage de la sortie AUX1 (registre 4165), qui démarre la génératrice.
     # Attendu : mode 1 (Auto) et fonction 23 (SOC% Low) ; sinon la page l'affiche en rouge.
     aux1_mode:
       name: CLASSIC1 AUX1 mode
       id: c1_aux1_mode
-      web_server: {sorting_group_id: grp_c1}
     aux1_function:
       name: CLASSIC1 AUX1 fonction
       id: c1_aux1_fn
-      web_server: {sorting_group_id: grp_c1}
     aux1_low:
       name: CLASSIC1 AUX1 seuil bas
       id: c1_aux1_lo
-      web_server: {sorting_group_id: grp_c1}
     aux1_high:
       name: CLASSIC1 AUX1 seuil haut
       id: c1_aux1_hi
-      web_server: {sorting_group_id: grp_c1}
 
   - platform: midnite_classic
     midnite_classic_id: classic2
     power:
       name: CLASSIC2 puissance
       id: c2_power
-      web_server: {sorting_group_id: grp_c2, sorting_weight: 1}
     pv_voltage:
       name: CLASSIC2 tension PV
       id: c2_vpv
-      web_server: {sorting_group_id: grp_c2}
     battery_current:
       name: CLASSIC2 courant de charge
       id: c2_i
-      web_server: {sorting_group_id: grp_c2}
     energy_today:
       name: CLASSIC2 énergie aujourd'hui
       id: c2_today
-      web_server: {sorting_group_id: grp_c2}
     fet_temperature:
       name: CLASSIC2 température FET
       id: c2_t
-      web_server: {sorting_group_id: grp_c2}
 
   - platform: template
     name: Puissance solaire totale
@@ -302,7 +221,6 @@ sensor:
       float a = id(c1_power).state, b = id(c2_power).state;
       if (std::isnan(a) && std::isnan(b)) return NAN;
       return (std::isnan(a) ? 0 : a) + (std::isnan(b) ? 0 : b);
-    web_server: {sorting_group_id: grp_total, sorting_weight: 2}
 
   - platform: template
     name: Énergie solaire aujourd'hui
@@ -315,7 +233,6 @@ sensor:
       float a = id(c1_today).state, b = id(c2_today).state;
       if (std::isnan(a) && std::isnan(b)) return NAN;
       return (std::isnan(a) ? 0 : a) + (std::isnan(b) ? 0 : b);
-    web_server: {sorting_group_id: grp_total, sorting_weight: 3}
 
   # Puissance reçue par la batterie : courant du WhizBang Jr × tension du SmartShunt
   # (plus proche de la batterie ; tension du CLASSIC1 si le SmartShunt n'est pas reçu).
@@ -334,23 +251,22 @@ sensor:
       if (std::isnan(v)) v = id(c1_vbat).state;
       if (std::isnan(i) || std::isnan(v)) return NAN;
       return i * v;
-    web_server: {sorting_group_id: grp_c1}
 
   - platform: debug
     free:
+      id: mem_libre
       name: Mémoire libre
       entity_category: diagnostic
-      web_server: {sorting_group_id: grp_diag}
     block:
+      id: mem_bloc
       name: Plus grand bloc libre
       entity_category: diagnostic
-      web_server: {sorting_group_id: grp_diag}
 
   - platform: wifi_signal
+    id: wifi_rssi
     name: Signal Wi-Fi
     update_interval: 60s
     entity_category: diagnostic
-    web_server: {sorting_group_id: grp_diag}
 
 text_sensor:
   - platform: midnite_classic
@@ -358,29 +274,23 @@ text_sensor:
     charge_stage:
       name: CLASSIC1 état
       id: c1_state
-      web_server: {sorting_group_id: grp_c1, sorting_weight: 0}
     rest_reason:
       name: CLASSIC1 raison du repos
       id: c1_rest
-      web_server: {sorting_group_id: grp_c1, sorting_weight: 2}
     config_change:
       name: CLASSIC1 dernier changement de configuration
       id: c1_config
-      web_server: {sorting_group_id: grp_diag}
   - platform: midnite_classic
     midnite_classic_id: classic2
     charge_stage:
       name: CLASSIC2 état
       id: c2_state
-      web_server: {sorting_group_id: grp_c2, sorting_weight: 0}
     rest_reason:
       name: CLASSIC2 raison du repos
       id: c2_rest
-      web_server: {sorting_group_id: grp_c2, sorting_weight: 2}
     config_change:
       name: CLASSIC2 dernier changement de configuration
       id: c2_config
-      web_server: {sorting_group_id: grp_diag}
 
 binary_sensor:
   # Bouton BOOT de l'ESP32 tenu 10 s (appareil en marche) : efface le mot de passe
@@ -396,32 +306,27 @@ binary_sensor:
     filters:
       - delayed_on: 10s
     on_press:
-      - lambda: id(page).reset_password();
+      - lambda: id(noyau).reset_password();
   # SmartShunt reçu dans les 2 dernières minutes
   - platform: template
     name: SmartShunt reçu
     id: shunt_ok
     device_class: connectivity
     lambda: return !std::isnan(id(load_v).state);
-    web_server: {sorting_group_id: grp_diag}
   - platform: midnite_classic
     midnite_classic_id: classic1
     online:
       name: CLASSIC1 joignable
       id: c1_ok
-      web_server: {sorting_group_id: grp_diag}
     whizbang_jr:
       name: CLASSIC1 WhizBang Jr présent
       id: c1_wbjr
       entity_category: diagnostic
-      web_server: {sorting_group_id: grp_diag}
     aux1:
       name: Génératrice (sortie AUX1)
       id: c1_aux1
-      web_server: {sorting_group_id: grp_c1, sorting_weight: 3}
   - platform: midnite_classic
     midnite_classic_id: classic2
     online:
       name: CLASSIC2 joignable
       id: c2_ok
-      web_server: {sorting_group_id: grp_diag}
