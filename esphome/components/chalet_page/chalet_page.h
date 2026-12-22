@@ -13,6 +13,8 @@ namespace esphome::chalet_page {
 
 extern const uint8_t PAGE_GZ[];
 extern const size_t PAGE_GZ_SIZE;
+extern const uint8_t MAJ_GZ[];
+extern const size_t MAJ_GZ_SIZE;
 
 class ChaletPage : public Component, public AsyncWebHandler {
  public:

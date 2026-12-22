@@ -88,8 +88,8 @@ Chaque type de puce a son propre logiciel : celui d'une autre puce ne démarre p
 
 | Carte | Première installation | Mise à jour |
 |---|---|---|
-| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32.factory.bin](firmware/chalet-esp32.factory.bin?raw=true) | [chalet-esp32.ota.bin](firmware/chalet-esp32.ota.bin?raw=true) |
-| **ESP32-C3 Super Mini** (4 Mo), pas encore essayée | [chalet-c3-supermini.factory.bin](firmware/chalet-c3-supermini.factory.bin?raw=true) | [chalet-c3-supermini.ota.bin](firmware/chalet-c3-supermini.ota.bin?raw=true) |
+| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32-0.2.0.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.0.factory.bin) | [chalet-esp32-0.2.0.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.0.ota.bin) |
+| **ESP32-C3 Super Mini** (4 Mo), pas encore essayée | [chalet-c3-supermini-0.2.0.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.0.factory.bin) | [chalet-c3-supermini-0.2.0.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.0.ota.bin) |
 
 Les puces S2, S3 et C6 ne sont pas prises en charge pour l'instant. La C3 Super Mini est
 minuscule, mais sa petite antenne porte moins loin : placez-la près du routeur.
@@ -106,6 +106,15 @@ fichier de votre carte, colonne « Première installation ». Son nom finit par 
 
 Le fichier arrive dans votre dossier *Téléchargements*. Ne l'ouvrez pas : Windows ne sait
 pas quoi en faire, c'est normal.
+
+Le numéro dans le nom est la version du logiciel. Si vous avez déjà téléchargé une ancienne
+version, supprimez-la pour ne pas les confondre. Un nom qui finit par « (1) » est une copie
+téléchargée une deuxième fois.
+
+<a id="le-téléchargement-ne-démarre-pas"></a>
+**Le téléchargement ne démarre pas ?** Ouvrez le dossier [firmware](firmware/), cliquez sur le
+fichier, puis sur le bouton ⬇ (*Download raw file*). Si GitHub affiche *Error loading page*,
+cliquez sur *reloading the page* ou rechargez la page.
 
 ### 2. Copier le logiciel dans l'ESP32
 
@@ -215,7 +224,7 @@ Sur ces captures, la consommation est **négative** quand le chalet tire de l'é
 
 Cette page, dont le lien est au bas de l'accueil, montre toutes les mesures et le journal
 technique. Vous n'en avez pas besoin tous les jours : elle sert à trouver la cause d'un
-problème et à mettre le logiciel à jour.
+problème.
 
 ## En cas de problème
 
@@ -234,12 +243,19 @@ problème et à mettre le logiciel à jour.
 
 Pas besoin de câble, et vos réglages sont conservés :
 
-1. Téléchargez le fichier de votre carte, colonne « Mise à jour » du tableau
-   [Quelle carte, quel fichier](#quelle-carte-quel-fichier). Son nom finit par `.ota.bin` :
-   ce n'est pas le même fichier que pour la première installation.
-2. Sur la page **Diagnostic et journal**, à la section **OTA Update**, choisissez le fichier et
-   touchez **Update**.
-3. L'ESP32 redémarre avec la nouvelle version.
+1. Avec votre téléphone ou un ordinateur, téléchargez le fichier de votre carte, colonne
+   « Mise à jour » du tableau [Quelle carte, quel fichier](#quelle-carte-quel-fichier).
+   Attention, ce n'est pas le même fichier que pour la première installation : son nom finit
+   par `.ota.bin`. (Un problème ? Voir
+   [Le téléchargement ne démarre pas](#le-téléchargement-ne-démarre-pas).)
+2. Revenez au Wi-Fi du chalet au besoin, ouvrez la page d'accueil de l'ESP32 et touchez
+   **Mise à jour**, tout en bas.
+3. Touchez le bouton pour choisir un fichier. Il est dans le dossier **Téléchargements** ou
+   dans **Récents**. Sur iPhone, touchez d'abord **Choisir le fichier**.
+4. Touchez **Mettre à jour** et laissez la page ouverte. Une barre et un compteur montrent que
+   le travail avance.
+5. L'ESP32 redémarre, puis la page affiche la version installée. Elle est aussi écrite au bas de
+   la page d'accueil.
 
 Réinstaller par câble avec le fichier `.factory.bin` efface tout : il faut alors refaire le
 Wi-Fi et les réglages.

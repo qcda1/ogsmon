@@ -10,6 +10,13 @@
 substitutions:
   broche_boot: GPIO0   # bouton BOOT ; remplacée par communs/carte-*.yaml pour les autres cartes
 
+esphome:
+  project:
+    name: qcda1.ogsmon
+    # Affichée au bas de l'accueil et dans la page Mise à jour. À augmenter à chaque
+    # .bin publié dans firmware/ (elle fait partie du nom du fichier).
+    version: "0.2.0"
+
 logger:
   logs:
     victron_ble: INFO   # une ligne par seconde sinon

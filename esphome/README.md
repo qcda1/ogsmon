@@ -36,6 +36,8 @@ affichage) et `chalet_page` (pages web, qui lisent tout dans le noyau).
   haut, puis un graphique des 12 dernières heures, puis CLASSIC1 et CLASSIC2.
   Toucher une valeur marquée « › » affiche son graphique.
 - **`/reglages` :** réglages de l'installation, gardés en flash (voir plus bas).
+- **`/maj` :** mise à jour par un fichier `.ota.bin`, avec la progression. Vérifie la puce et
+  affiche la version du fichier avant l'envoi à `/update` (composant `ota.web_server`).
 - **`/diag` :** la page standard d'ESPHome (diagnostic et journal), sous une barre
   avec un bouton « ‹ Accueil ».
 
@@ -158,14 +160,19 @@ racine). Il vient de `chalet-esp32-public.yaml` : la variante sans écran, sans 
 des Classic, SmartShunt ni mot de passe OTA. **Ne jamais y mettre un `.bin` compilé de
 `chalet-esp32.yaml`**, qui contient les valeurs de `secrets.yaml`.
 
+Avant de compiler, augmenter `version` dans `communs/noyau.yaml` : elle s'affiche au bas de
+l'accueil et fait partie du nom des fichiers. Remplacer ensuite les anciens fichiers de
+`firmware/` et les noms dans le README à la racine.
+
 ```
+V=0.2.0
 esphome compile chalet-esp32-public.yaml
-cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32.factory.bin
-cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32.ota.bin
+cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32-$V.factory.bin
+cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32-$V.ota.bin
 
 esphome compile chalet-c3-supermini-public.yaml
-cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-c3-supermini.factory.bin
-cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-c3-supermini.ota.bin
+cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-c3-supermini-$V.factory.bin
+cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-c3-supermini-$V.ota.bin
 ```
 
 `secrets.yaml` doit exister (la copie de l'exemple suffit), mais ses valeurs ne se retrouvent
