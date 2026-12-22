@@ -69,18 +69,22 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
     return;
   const Settings &st = this->core_->settings();
   std::string out = PAGE_HEAD;
-  out += "<form method=post action='/reglages'>"
+  // Clavier numérique de l'iPhone en français : une virgule, pas de point. On la remplace
+  // pendant la saisie (apply_settings() le fait aussi).
+  out += "<script>function pt(e){var p=e.selectionStart,v=e.value.replace(/,/g,'.');"
+         "if(v!==e.value){e.value=v;e.setSelectionRange(p,p)}}</script>"
+         "<form method=post action='/reglages'>"
          "<fieldset><legend>Contrôleurs MidNite Classic</legend>"
          "<label for=c1>Adresse IP du CLASSIC1 (avec le WhizBang Jr, s'il y en a un)</label>"
-         "<input type=text id=c1 name=c1 inputmode=decimal autocomplete=off value=\"";
+         "<input type=text id=c1 name=c1 inputmode=decimal autocomplete=off oninput='pt(this)' value=\"";
   html_escape(out, st.classic1);
   out += "\"><label for=c2>Adresse IP du CLASSIC2</label>"
-         "<input type=text id=c2 name=c2 inputmode=decimal autocomplete=off value=\"";
+         "<input type=text id=c2 name=c2 inputmode=decimal autocomplete=off oninput='pt(this)' value=\"";
   html_escape(out, st.classic2);
   out += "\"><p class=note>Laisser vide s'il n'y a pas de CLASSIC2.</p></fieldset>"
          "<fieldset><legend>SmartShunt Victron (Bluetooth)</legend>"
-         "<label for=mac>Adresse MAC</label><input type=text id=mac name=mac autocomplete=off "
-         "placeholder='AA:BB:CC:DD:EE:FF' value=\"";
+         "<label for=mac>Adresse MAC</label><input type=text id=mac name=mac autocomplete=off autocapitalize=characters "
+         "autocorrect=off spellcheck=false placeholder='AA:BB:CC:DD:EE:FF' value=\"";
   if (this->core_->shunt_enabled()) {
     char b[20];
     snprintf(b, sizeof(b), "%02X:%02X:%02X:%02X:%02X:%02X", st.mac[0], st.mac[1], st.mac[2], st.mac[3], st.mac[4],
@@ -98,7 +102,7 @@ void ChaletPage::send_settings_(AsyncWebServerRequest *request) {
   out += "> Démarrage automatique par la sortie AUX1 du CLASSIC1</label>"
          "<p class=note>AUX1 attendue en mode Auto, fonction 23 (SOC% Low). Sinon, l'affichage est en rouge.</p>"
          "</fieldset><fieldset><legend>Batterie</legend>"
-         "<label for=cap>Capacité totale (Ah)</label><input type=number id=cap name=cap min=0 max=20000 value=\"";
+         "<label for=cap>Capacité totale (Ah)</label><input type=number inputmode=numeric id=cap name=cap min=0 max=20000 value=\"";
   out += std::to_string(st.capacity_ah);
   out += "\"></fieldset><fieldset><legend>Mot de passe de cette page</legend>"
          "<label for=pwd>Nouveau mot de passe</label>"
