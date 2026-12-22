@@ -105,6 +105,9 @@ const char *ChaletCore::apply_settings(const SettingsInput &in) {
     snprintf(pw.text, sizeof(pw.text), "%s", in.password.c_str());
   }
   std::string c1 = trim(in.classic1), c2 = trim(in.classic2);
+  // Claviers numériques en français : virgule au lieu du point.
+  std::replace(c1.begin(), c1.end(), ',', '.');
+  std::replace(c2.begin(), c2.end(), ',', '.');
   std::string mac = trim(in.mac), key = trim(in.key);
   if (in.password.size() > 32)
     return "Mot de passe trop long (32 caractères au plus).";

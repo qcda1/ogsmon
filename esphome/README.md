@@ -28,6 +28,8 @@ affichage) et `chalet_page` (pages web, qui lisent tout dans le noyau).
   haut, puis un graphique des 12 dernières heures, puis CLASSIC1 et CLASSIC2.
   Toucher une valeur marquée « › » affiche son graphique.
 - **`/reglages` :** réglages de l'installation, gardés en flash (voir plus bas).
+- **`/maj` :** mise à jour par un fichier `.ota.bin`, avec la progression. Vérifie la puce et
+  affiche la version du fichier avant l'envoi à `/update` (composant `ota.web_server`).
 - **`/diag` :** la page standard d'ESPHome (diagnostic et journal), sous une barre
   avec un bouton « ‹ Accueil ».
 
@@ -127,6 +129,8 @@ Lu en Bluetooth (« instant readout ») avec le composant
 Le SmartShunt est branché entre les Classic et les charges : il mesure seulement la
 consommation. La page affiche Consommation (W, positif = consommation), le courant et
 la tension. Sans annonce reçue depuis 2 minutes, les valeurs passent à « inconnu ».
+L'écoute Bluetooth démarre seulement quand le Wi-Fi est relié et qu'un SmartShunt est réglé :
+elle partage la radio du Wi-Fi et pourrait empêcher un téléphone de rejoindre le point d'accès.
 
 Dans VictronConnect : SmartShunt › ⚙ › Informations sur le produit › Instant readout
 via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mettre dans
@@ -138,6 +142,27 @@ via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mett
 2. Vérifier les adresses IP des Classic au début de `chalet-esp32.yaml`.
 3. Brancher l'ESP32 en USB : `esphome run chalet-esp32.yaml`.
 4. Ouvrir `http://chalet-energie.local` (ou l'adresse IP de l'appareil).
+
+## Refaire le firmware public
+
+Le dossier `../firmware/` contient le firmware installable sans ESPHome (voir le README à la
+racine). Il vient de `chalet-esp32-public.yaml` : la variante sans écran, sans Wi-Fi, adresses
+des Classic, SmartShunt ni mot de passe OTA. **Ne jamais y mettre un `.bin` compilé de
+`chalet-esp32.yaml`**, qui contient les valeurs de `secrets.yaml`.
+
+Avant de compiler, augmenter `version` dans `communs/noyau.yaml` : elle s'affiche au bas de
+l'accueil et fait partie du nom des fichiers. Remplacer ensuite les anciens fichiers de
+`firmware/` et les noms dans le README à la racine.
+
+```
+V=0.2.0
+esphome compile chalet-esp32-public.yaml
+cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32-$V.factory.bin
+cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32-$V.ota.bin
+```
+
+`secrets.yaml` doit exister (la copie de l'exemple suffit), mais ses valeurs ne se retrouvent
+pas dans le firmware public.
 
 ## Wi-Fi
 

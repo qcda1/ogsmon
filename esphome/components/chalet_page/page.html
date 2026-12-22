@@ -72,6 +72,7 @@ main{display:grid;gap:12px;grid-template-columns:1fr}
 #events li.t3{background:rgba(248,81,73,.18);border-left:5px solid var(--bad);border-radius:6px;padding:8px 10px;margin:4px 0;color:#ff8b82;font-weight:650}
 #events li.t3 time{color:#ff8b82}
 footer{margin-top:16px;text-align:center;font-size:14px}
+#ver{margin-top:6px;color:var(--dim);font-size:13px}
 footer a{color:var(--blue);text-decoration:none}
 </style>
 </head>
@@ -154,7 +155,8 @@ footer a{color:var(--blue);text-decoration:none}
     <ul id="events"><li><span>Chargement…</span></li></ul>
   </section>
 </main>
-<footer><a href="/reglages">Réglages ›</a> &nbsp;·&nbsp; <a href="/diag">Diagnostic et journal ›</a></footer>
+<footer><a href="/reglages">Réglages ›</a> &nbsp;·&nbsp; <a href="/diag">Diagnostic et journal ›</a> &nbsp;·&nbsp; <a href="/maj">Mise à jour ›</a>
+<div id="ver"></div></footer>
 
 <script>
 (function(){
@@ -165,6 +167,7 @@ function fmt(v,d){ if(v===null||v===undefined) return "–"; return Number(v).to
 
 function load(){
   fetch("/data.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    document.getElementById("ver").textContent="Version "+j.ver;
     last=Date.now();
     if(!j.now&&!timeSent){ timeSent=true; fetch("/settime?t="+Math.floor(Date.now()/1000)).catch(function(){}); }
     sdStatus=j.sd||""; var sdNow=(j.sd==="ok"&&!!j.now); if(sdNow!==sd){ sd=sdNow; navState(); loadHist(); }

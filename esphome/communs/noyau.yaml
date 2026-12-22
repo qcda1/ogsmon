@@ -7,6 +7,13 @@
 # Substitutions attendues (valeurs par défaut des Réglages) : classic1_ip, classic2_ip,
 # capacite_batterie_ah.
 
+esphome:
+  project:
+    name: qcda1.ogsmon
+    # Affichée au bas de l'accueil et dans la page Mise à jour. À augmenter à chaque
+    # .bin publié dans firmware/ (elle fait partie du nom du fichier).
+    version: "0.2.0"
+
 logger:
   logs:
     victron_ble: INFO   # une ligne par seconde sinon
@@ -17,6 +24,18 @@ wifi:
   ap:
     ssid: Chalet-Energie
     password: !secret ap_password
+  # Le Bluetooth partage la radio du Wi-Fi : une recherche continue peut empêcher un
+  # téléphone de rejoindre le point d'accès. On écoute donc le SmartShunt seulement quand
+  # le Wi-Fi est relié, et seulement s'il y a un SmartShunt dans les Réglages.
+  on_connect:
+    - if:
+        condition:
+          lambda: return id(noyau).shunt_enabled();
+        then:
+          - esp32_ble_tracker.start_scan:
+              continuous: true
+  on_disconnect:
+    - esp32_ble_tracker.stop_scan:
 
 time:
   - platform: sntp
@@ -28,6 +47,7 @@ debug:
 
 ota:
   - platform: esphome
+    id: ota_esphome    # retiré du firmware public (chalet-esp32-public.yaml)
     password: !secret ota_password
 
 chalet_core:
@@ -94,6 +114,7 @@ chalet_core:
 esp32_ble_tracker:
   scan_parameters:
     active: false      # l'instant readout n'a besoin que des annonces passives
+    continuous: false  # démarrée par wifi.on_connect (voir plus haut)
 
 # Adresse et clé réelles : réglages du noyau (page ou écran Réglages).
 victron_ble:
