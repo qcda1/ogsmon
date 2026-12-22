@@ -1,0 +1,22 @@
+# Carte : ESP32-C3 Super Mini (puce ESP32-C3, 4 Mo de flash, USB-C intégré).
+# Seulement ce qui diffère de l'ESP-WROOM-32 ; le reste vient de chalet-esp32.yaml.
+# Inclus par chalet-c3-supermini.yaml et chalet-c3-supermini-public.yaml.
+
+substitutions:
+  broche_boot: GPIO9
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+
+wifi:
+  # L'antenne de beaucoup de Super Mini est mal adaptée : à pleine puissance, la
+  # connexion Wi-Fi échoue souvent. 8,5 dBm la rend fiable, avec une portée réduite.
+  output_power: 8.5dB
+
+chalet_core:
+  sd_card:
+    clk_pin: 4
+    miso_pin: 5
+    mosi_pin: 6
+    cs_pin: 7

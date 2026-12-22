@@ -7,6 +7,9 @@
 # Substitutions attendues (valeurs par défaut des Réglages) : classic1_ip, classic2_ip,
 # capacite_batterie_ah.
 
+substitutions:
+  broche_boot: GPIO0   # bouton BOOT ; remplacée par communs/carte-*.yaml pour les autres cartes
+
 esphome:
   project:
     name: qcda1.ogsmon
@@ -319,7 +322,7 @@ binary_sensor:
   - platform: gpio
     id: bouton_boot
     pin:
-      number: GPIO0
+      number: ${broche_boot}
       inverted: true
       mode: {input: true, pullup: true}
       ignore_strapping_warning: true

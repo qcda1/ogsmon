@@ -1,0 +1,6 @@
+# Surveillance du système électrique du chalet — variante SANS ÉCRAN, ESP32-C3 Super Mini.
+# Même programme que chalet-esp32.yaml ; seules la puce et les broches changent.
+
+packages:
+  variante: !include chalet-esp32.yaml
+  carte: !include communs/carte-c3-supermini.yaml

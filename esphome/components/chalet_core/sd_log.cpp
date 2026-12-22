@@ -19,6 +19,7 @@
 #include "driver/spi_common.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
+#include "soc/soc_caps.h"
 
 namespace esphome::chalet_core {
 
@@ -27,6 +28,11 @@ static const char *const MOUNT = "/sd";
 static const char *const DIR_PATH = "/sd/H";
 static const char *const EVENTS_PATH = "/sd/EVENTS.TXT";
 static constexpr int16_t NONE = INT16_MIN;
+#if SOC_SPI_PERIPH_NUM > 2
+static constexpr spi_host_device_t SD_SPI_HOST = SPI3_HOST;  // VSPI
+#else
+static constexpr spi_host_device_t SD_SPI_HOST = SPI2_HOST;  // ESP32-C3, C6 : seul bus SPI libre
+#endif
 
 const char *SdLog::status() const {
   if (!this->mounted_)
@@ -39,7 +45,7 @@ bool SdLog::mount() {
     return true;
   std::lock_guard<std::mutex> guard(this->lock_);
   sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-  host.slot = SPI3_HOST;  // VSPI
+  host.slot = SD_SPI_HOST;
   host.max_freq_khz = this->freq_khz_;
   if (!this->bus_ready_) {
     spi_bus_config_t bus{};

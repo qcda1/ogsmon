@@ -1,0 +1,6 @@
+# Firmware PUBLIC pour l'ESP32-C3 Super Mini : chalet-esp32-public.yaml (aucune information
+# personnelle) avec la puce et les broches de cette carte. Compilation : voir README.md.
+
+packages:
+  variante: !include chalet-esp32-public.yaml
+  carte: !include communs/carte-c3-supermini.yaml
