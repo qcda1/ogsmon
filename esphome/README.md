@@ -8,6 +8,7 @@ Modbus TCP et affiche l'état sur une page web locale, sans Internet.
 | Variante | Fichier | Carte | Affichage |
 |---|---|---|---|
 | Sans écran | `chalet-esp32.yaml` | ESP32-WROOM (esp32dev) | site web local |
+| Sans écran | `chalet-c3-supermini.yaml` | ESP32-C3 Super Mini | site web local |
 | Avec écran | `chalet-waveshare5.yaml` (à venir) | Waveshare ESP32-S3-Touch-LCD-5 | écran tactile 800×480 (LVGL), sans site |
 
 Chaque variante assemble des morceaux communs (`packages:` d'ESPHome) :
@@ -18,6 +19,13 @@ Chaque variante assemble des morceaux communs (`packages:` d'ESPHome) :
 - `communs/web.yaml` : site web (`chalet_page`), portail Wi-Fi et page /diag.
 - Le fichier de la variante : la carte, les broches de la carte SD et les valeurs
   par défaut des réglages.
+
+### Ajouter une carte
+
+`communs/carte-*.yaml` contient seulement ce qui change d'une carte à l'autre : la puce, la
+broche du bouton BOOT (`broche_boot`) et celles de la carte SD. Deux petits fichiers
+l'assemblent avec le reste : `chalet-<carte>.yaml` (valeurs de `secrets.yaml`) et
+`chalet-<carte>-public.yaml` (firmware à distribuer). Prendre la C3 Super Mini comme modèle.
 
 Composants (`components/`) : `midnite_classic` (Modbus TCP), `chalet_core` (noyau, sans
 affichage) et `chalet_page` (pages web, qui lisent tout dans le noyau).
@@ -48,6 +56,8 @@ Module micro SD SPI (régulateur 3,3 V intégré, **alimenté en 5 V**), carte F
 | MISO | GPIO 19 |
 | VCC | 5 V (VIN) |
 | GND | GND |
+
+Sur l'ESP32-C3 Super Mini : CS = GPIO 7, SCK = GPIO 4, MOSI = GPIO 6, MISO = GPIO 5.
 
 Un point aux 30 s par courbe (moyenne des lectures), un fichier par jour
 (`H/AAAAMMJJ.BIN`, jour UTC, environ 30 ko), gardé 365 jours. L'heure vient du
@@ -152,6 +162,10 @@ des Classic, SmartShunt ni mot de passe OTA. **Ne jamais y mettre un `.bin` comp
 esphome compile chalet-esp32-public.yaml
 cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32.factory.bin
 cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32.ota.bin
+
+esphome compile chalet-c3-supermini-public.yaml
+cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-c3-supermini.factory.bin
+cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-c3-supermini.ota.bin
 ```
 
 `secrets.yaml` doit exister (la copie de l'exemple suffit), mais ses valeurs ne se retrouvent

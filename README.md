@@ -74,13 +74,25 @@ seule.
 |---|---|---|
 | Un ou deux MidNite Solar Classic 150, reliés au routeur par câble réseau | oui | Avec deux appareils, reliez-les ensemble par la fonction *Follow-Me* |
 | Un routeur Wi-Fi au chalet | oui | Wi-Fi de **2,4 GHz** : l'ESP32 ne voit pas le 5 GHz. Internet n'est pas nécessaire |
-| Une carte ESP32 de type « DevKit » avec module **ESP-WROOM-32** et 4 Mo de mémoire | oui | Pas une variante S2, S3, C3 ou C6 : le logiciel fourni n'y fonctionne pas |
+| Une carte ESP32 parmi celles du tableau [Quelle carte, quel fichier](#quelle-carte-quel-fichier) | oui | En cas de doute, prenez une carte « DevKit » avec module **ESP-WROOM-32** |
 | Un câble USB **de données** | oui | Certains câbles ne font que la recharge et ne conviennent pas |
 | Un chargeur USB de téléphone (5 V) | oui | Pour alimenter l'ESP32 au chalet |
 | Un WhizBang Jr sur le Classic primaire | recommandé | Sans lui : pas d'état de charge, ni de démarrage de la génératrice selon l'état de charge |
 | Un SmartShunt de Victron | facultatif | Pour voir la consommation. L'ESP32 doit être à portée de Bluetooth, à quelques mètres |
 | Une génératrice à démarrage par contact sec | facultatif | Voir [La génératrice](#la-génératrice) |
 | Un module micro SD (SPI) et une carte de 32 Go ou moins, en FAT32 | facultatif | Garde un an d'historique au lieu de 12 heures. Branchement : [esphome/README.md](esphome/README.md#carte-sd-historique-long) |
+
+### Quelle carte, quel fichier
+
+Chaque type de puce a son propre logiciel : celui d'une autre puce ne démarre pas.
+
+| Carte | Première installation | Mise à jour |
+|---|---|---|
+| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32.factory.bin](firmware/chalet-esp32.factory.bin?raw=true) | [chalet-esp32.ota.bin](firmware/chalet-esp32.ota.bin?raw=true) |
+| **ESP32-C3 Super Mini** (4 Mo), pas encore essayée | [chalet-c3-supermini.factory.bin](firmware/chalet-c3-supermini.factory.bin?raw=true) | [chalet-c3-supermini.ota.bin](firmware/chalet-c3-supermini.ota.bin?raw=true) |
+
+Les puces S2, S3 et C6 ne sont pas prises en charge pour l'instant. La C3 Super Mini est
+minuscule, mais sa petite antenne porte moins loin : placez-la près du routeur.
 
 ## Installer le logiciel avec un ordinateur Windows
 
@@ -89,8 +101,8 @@ navigateurs : **Google Chrome** ou **Microsoft Edge** (Edge est déjà dans Wind
 
 ### 1. Télécharger le logiciel
 
-Cliquez sur ce lien :
-**[chalet-esp32.factory.bin](firmware/chalet-esp32.factory.bin?raw=true)**.
+Dans le tableau [Quelle carte, quel fichier](#quelle-carte-quel-fichier), cliquez sur le
+fichier de votre carte, colonne « Première installation ». Son nom finit par `.factory.bin`.
 
 Le fichier arrive dans votre dossier *Téléchargements*. Ne l'ouvrez pas : Windows ne sait
 pas quoi en faire, c'est normal.
@@ -101,16 +113,18 @@ pas quoi en faire, c'est normal.
    sur la plupart des cartes.
 2. Dans Chrome ou Edge, ouvrez **<https://web.esphome.io>**. Le site est en anglais.
 3. Cliquez sur **Connect**. Une petite fenêtre montre une liste de ports. Choisissez celui
-   qui ressemble à *CP2102 USB to UART Bridge* ou *USB-SERIAL CH340 (COM3)*, puis
-   confirmez. (La liste est vide ? Voir [juste en dessous](#la-liste-des-ports-est-vide).)
+   qui ressemble à *CP2102 USB to UART Bridge*, *USB-SERIAL CH340 (COM3)* ou, pour la
+   C3 Super Mini, *USB JTAG/serial debug unit*, puis confirmez. (La liste est vide ? Voir [juste en dessous](#la-liste-des-ports-est-vide).)
 4. Cliquez sur **Install**. N'utilisez pas *Prepare for first use*, qui installerait un
    autre logiciel.
-5. Choisissez le fichier `chalet-esp32.factory.bin` dans *Téléchargements*, puis cliquez
-   de nouveau sur **Install**.
+5. Choisissez le fichier `.factory.bin` dans *Téléchargements*, puis cliquez de nouveau
+   sur **Install**.
 6. Attendez la fin sans débrancher le câble. Cela prend quelques minutes.
 
 Si l'installation ne démarre pas, recommencez en tenant enfoncé le bouton **BOOT** de
-l'ESP32 jusqu'à ce que la progression commence.
+l'ESP32 jusqu'à ce que la progression commence. Pour la C3 Super Mini, débranchez-la, tenez
+**BOOT** enfoncé en la rebranchant, puis relâchez et recommencez à l'étape 3. À la fin,
+débranchez-la et rebranchez-la.
 
 C'est fait : l'ESP32 contient maintenant le logiciel.
 
@@ -220,13 +234,14 @@ problème et à mettre le logiciel à jour.
 
 Pas besoin de câble, et vos réglages sont conservés :
 
-1. Téléchargez **[chalet-esp32.ota.bin](firmware/chalet-esp32.ota.bin?raw=true)**. Attention,
+1. Téléchargez le fichier de votre carte, colonne « Mise à jour » du tableau
+   [Quelle carte, quel fichier](#quelle-carte-quel-fichier). Son nom finit par `.ota.bin` :
    ce n'est pas le même fichier que pour la première installation.
 2. Sur la page **Diagnostic et journal**, à la section **OTA Update**, choisissez le fichier et
    touchez **Update**.
 3. L'ESP32 redémarre avec la nouvelle version.
 
-Réinstaller par câble avec `chalet-esp32.factory.bin` efface tout : il faut alors refaire le
+Réinstaller par câble avec le fichier `.factory.bin` efface tout : il faut alors refaire le
 Wi-Fi et les réglages.
 
 > [!NOTE]
@@ -241,7 +256,7 @@ Le logiciel est écrit avec [ESPHome](https://esphome.io), avec des composants m
 - [`esphome/`](esphome/) : code source, fonctionnement détaillé et compilation
   ([esphome/README.md](esphome/README.md)).
 - [`firmware/`](firmware/) : fichiers `.bin` prêts à installer, compilés de
-  `esphome/chalet-esp32-public.yaml`, sans réseau Wi-Fi, adresse ni clé.
+  `esphome/chalet-*-public.yaml`, sans réseau Wi-Fi, adresse ni clé.
 - [`docs/`](docs/) : images et document de départ du projet.
 - [`tools/`](tools/) : outil de nettoyage de la carte SD.
 
