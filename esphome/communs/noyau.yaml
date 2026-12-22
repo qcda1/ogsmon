@@ -28,6 +28,7 @@ debug:
 
 ota:
   - platform: esphome
+    id: ota_esphome    # retiré du firmware public (chalet-esp32-public.yaml)
     password: !secret ota_password
 
 chalet_core:

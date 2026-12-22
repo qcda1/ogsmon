@@ -1,0 +1,26 @@
+# Firmware PUBLIC de la variante sans écran : celui du dossier firmware/, prêt à installer
+# sans ESPHome. Même programme que chalet-esp32.yaml, mais sans aucune information
+# personnelle : le Wi-Fi se choisit par le point d'accès « Chalet-Energie », le reste dans
+# la page Réglages. Compilation : voir README.md, « Refaire le firmware public ».
+
+substitutions:
+  classic1_ip: ""
+  classic2_ip: ""
+
+packages:
+  variante: !include chalet-esp32.yaml
+
+wifi:
+  # Aucun réseau connu : le point d'accès s'ouvre dès le premier démarrage.
+  ssid: !remove
+  password: !remove
+  ap:
+    password: chalet1234     # public, écrit dans le README
+
+# Mise à jour par la page Diagnostic seulement (pas de mot de passe OTA à publier).
+ota:
+  - id: !remove ota_esphome
+
+chalet_core:
+  settings:
+    smartshunt: {mac: "", key: ""}
