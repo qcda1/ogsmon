@@ -208,6 +208,7 @@ problème et à mettre le logiciel à jour.
 | Problème | Quoi faire |
 |---|---|
 | Le réseau *Chalet-Energie* n'apparaît pas | Attendez deux minutes, puis débranchez et rebranchez l'ESP32. Il n'apparaît que si l'ESP32 n'est pas relié à un Wi-Fi |
+| Le téléphone répond « Impossible de rejoindre » *Chalet-Energie* | Le mot de passe est `chalet1234`, en minuscules et sans espace. Rapprochez le téléphone à moins d'un mètre, débranchez et rebranchez l'ESP32, puis réessayez. Si la carte a un petit câble d'antenne, vérifiez que l'antenne y est branchée |
 | Le Wi-Fi du chalet a changé de nom ou de mot de passe | L'ESP32 rouvre *Chalet-Energie* après une minute ou deux : refaites [l'étape du Wi-Fi](#2-relier-lesp32-au-wi-fi) |
 | `chalet-energie.local` ne s'ouvre pas | Vérifiez que le téléphone est sur le Wi-Fi du chalet, puis utilisez l'adresse IP de l'ESP32 |
 | Un Classic n'est pas « En ligne » | Vérifiez son câble réseau et son adresse IP dans les Réglages |

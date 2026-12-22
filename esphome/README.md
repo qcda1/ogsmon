@@ -127,6 +127,8 @@ Lu en Bluetooth (« instant readout ») avec le composant
 Le SmartShunt est branché entre les Classic et les charges : il mesure seulement la
 consommation. La page affiche Consommation (W, positif = consommation), le courant et
 la tension. Sans annonce reçue depuis 2 minutes, les valeurs passent à « inconnu ».
+L'écoute Bluetooth démarre seulement quand le Wi-Fi est relié et qu'un SmartShunt est réglé :
+elle partage la radio du Wi-Fi et pourrait empêcher un téléphone de rejoindre le point d'accès.
 
 Dans VictronConnect : SmartShunt › ⚙ › Informations sur le produit › Instant readout
 via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mettre dans

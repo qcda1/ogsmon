@@ -17,6 +17,18 @@ wifi:
   ap:
     ssid: Chalet-Energie
     password: !secret ap_password
+  # Le Bluetooth partage la radio du Wi-Fi : une recherche continue peut empêcher un
+  # téléphone de rejoindre le point d'accès. On écoute donc le SmartShunt seulement quand
+  # le Wi-Fi est relié, et seulement s'il y a un SmartShunt dans les Réglages.
+  on_connect:
+    - if:
+        condition:
+          lambda: return id(noyau).shunt_enabled();
+        then:
+          - esp32_ble_tracker.start_scan:
+              continuous: true
+  on_disconnect:
+    - esp32_ble_tracker.stop_scan:
 
 time:
   - platform: sntp
@@ -95,6 +107,7 @@ chalet_core:
 esp32_ble_tracker:
   scan_parameters:
     active: false      # l'instant readout n'a besoin que des annonces passives
+    continuous: false  # démarrée par wifi.on_connect (voir plus haut)
 
 # Adresse et clé réelles : réglages du noyau (page ou écran Réglages).
 victron_ble:
