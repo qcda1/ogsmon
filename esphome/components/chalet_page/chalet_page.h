@@ -15,14 +15,17 @@ extern const uint8_t PAGE_GZ[];
 extern const size_t PAGE_GZ_SIZE;
 extern const uint8_t MAJ_GZ[];
 extern const size_t MAJ_GZ_SIZE;
+extern const uint8_t PORTAIL_GZ[];
+extern const size_t PORTAIL_GZ_SIZE;
 
 class ChaletPage : public Component, public AsyncWebHandler {
  public:
   ChaletPage(web_server_base::WebServerBase *base, chalet_core::ChaletCore *core) : base_(base), core_(core) {}
 
   void setup() override;
-  // Avant web_server (WIFI - 1) : notre "/" doit passer avant le sien.
-  float get_setup_priority() const override { return setup_priority::WIFI; }
+  // Avant web_server (WIFI - 1) et avant le Wi-Fi, qui démarre captive_portal : le premier
+  // inscrit répond, et nos pages doivent passer avant les leurs.
+  float get_setup_priority() const override { return setup_priority::WIFI + 0.5f; }
 
   bool canHandle(AsyncWebServerRequest *request) const override;
   void handleRequest(AsyncWebServerRequest *request) override;

@@ -165,7 +165,7 @@ l'accueil et fait partie du nom des fichiers. Remplacer ensuite les anciens fich
 `firmware/` et les noms dans le README à la racine.
 
 ```
-V=0.2.0
+V=0.2.1
 esphome compile chalet-esp32-public.yaml
 cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32-$V.factory.bin
 cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32-$V.ota.bin

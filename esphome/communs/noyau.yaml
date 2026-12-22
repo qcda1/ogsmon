@@ -15,7 +15,7 @@ esphome:
     name: qcda1.ogsmon
     # Affichée au bas de l'accueil et dans la page Mise à jour. À augmenter à chaque
     # .bin publié dans firmware/ (elle fait partie du nom du fichier).
-    version: "0.2.0"
+    version: "0.2.1"
 
 logger:
   logs:

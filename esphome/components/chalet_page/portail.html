@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wi-Fi du chalet</title>
+<style>
+body{margin:0;background:#14171c;color:#e8eaed;font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding:12px}
+main{max-width:560px;margin:auto}
+h1{font-size:20px;font-weight:600}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9aa3ae;font-weight:600;margin:0 0 6px}
+.card{background:#1d2128;border:1px solid #2b313b;border-radius:14px;padding:14px;margin:0 0 12px}
+.note{font-size:14px;color:#9aa3ae;margin:8px 0 0}
+label{display:block;margin:8px 0 4px;color:#9aa3ae;font-size:14px}
+input{width:100%;box-sizing:border-box;background:#232831;color:#e8eaed;border:1px solid #2b313b;border-radius:8px;padding:9px;font-size:16px}
+button{width:100%;font:inherit;border-radius:10px}
+#net button{display:flex;justify-content:space-between;gap:10px;background:#232831;color:#e8eaed;border:1px solid #2b313b;padding:11px;margin:6px 0 0;text-align:left}
+#net small{color:#9aa3ae;white-space:nowrap}
+#go{margin-top:14px;padding:12px;border:0;background:#f5b400;color:#14171c;font-size:17px;font-weight:650}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Relier l'ESP32 au Wi-Fi</h1>
+<form id="f" action="/wifisave">
+  <div class="card"><h2>Réseaux trouvés</h2>
+    <div id="net"><p class="note">Recherche…</p></div>
+    <p class="note">Touchez votre réseau, ou écrivez son nom plus bas. Il doit être en 2,4 GHz.</p>
+  </div>
+  <div class="card">
+    <label for="ssid">Nom du réseau (majuscules et minuscules comptent)</label>
+    <input id="ssid" name="ssid" maxlength="32" required autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+    <label for="psk">Mot de passe du réseau</label>
+    <input id="psk" name="psk" type="password" maxlength="64" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+    <button id="go">Enregistrer</button>
+  </div>
+</form>
+<div class="card" id="done" hidden>
+  <p><b>C'est enregistré.</b> L'ESP32 essaie de se relier à « <span id="nom"></span> ».</p>
+  <p>Remettez votre téléphone sur le Wi-Fi du chalet, puis ouvrez <b>http://chalet-energie.local</b> dans le navigateur.</p>
+  <p class="note">Si le réseau « Chalet-Energie » est encore là dans deux minutes, le nom ou le mot de passe est
+  probablement inexact : rejoignez-le et recommencez.</p>
+</div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+function show(aps){
+  var box=$("net"); box.textContent="";
+  aps.forEach(function(a){
+    var b=document.createElement("button"), n=document.createElement("span"), s=document.createElement("small");
+    b.type="button"; n.textContent=a.ssid;
+    s.textContent=(a.rssi>=-60?"fort":a.rssi>=-75?"moyen":"faible")+(a.lock?" 🔒":"");
+    b.appendChild(n); b.appendChild(s);
+    b.onclick=function(){$("ssid").value=a.ssid;$("psk").focus()};
+    box.appendChild(b);
+  });
+}
+// Au démarrage, la recherche des réseaux peut prendre quelques secondes.
+var tries=0;
+function load(){
+  tries++;
+  fetch("/config.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    var aps=j.aps.filter(function(a){return a.ssid});
+    if(aps.length) show(aps); else later();
+  }).catch(later);
+}
+function later(){
+  if(tries<6) setTimeout(load,2000);
+  else $("net").innerHTML='<p class="note">Aucun réseau trouvé. Écrivez son nom plus bas.</p>';
+}
+load();
+$("f").onsubmit=function(e){
+  e.preventDefault();
+  $("nom").textContent=$("ssid").value; $("go").disabled=true;
+  function done(){$("f").hidden=true;$("done").hidden=false;scrollTo(0,0)}
+  // La réponse peut se perdre : le point d'accès change de canal en rejoignant le réseau.
+  fetch("/wifisave?ssid="+encodeURIComponent($("ssid").value)+"&psk="+encodeURIComponent($("psk").value)).then(done,done);
+};
+})();
+</script>
+</body>
+</html>

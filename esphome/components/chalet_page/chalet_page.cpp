@@ -40,8 +40,25 @@ static const char *const DIAG_HTML =
 using namespace chalet_core;
 
 void ChaletPage::setup() {
-  this->base_->init();
+  // Pas de base_->init() ici : le réseau n'est pas encore prêt. web_server ou captive_portal
+  // démarre le serveur ensuite, avec nos pages déjà inscrites.
   this->base_->add_handler(this);
+}
+
+// Point d'accès « Chalet-Energie » ouvert : le téléphone vient choisir le Wi-Fi.
+static bool portal_active() {
+#ifdef USE_CAPTIVE_PORTAL
+  return captive_portal::global_captive_portal != nullptr && captive_portal::global_captive_portal->is_active();
+#else
+  return false;
+#endif
+}
+
+static void send_gz(AsyncWebServerRequest *request, const uint8_t *data, size_t size) {
+  AsyncWebServerResponse *response = request->beginResponse(200, "text/html", data, size);
+  response->addHeader("Content-Encoding", "gzip");
+  response->addHeader("Cache-Control", "no-cache");
+  request->send(response);
 }
 
 static bool url_is(const char *url, size_t len, const char *what) {
@@ -50,13 +67,14 @@ static bool url_is(const char *url, size_t len, const char *what) {
 }
 
 bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
-#ifdef USE_CAPTIVE_PORTAL
-  // En mode point d'accès, laisser la page de configuration du Wi-Fi répondre.
-  if (captive_portal::global_captive_portal != nullptr && captive_portal::global_captive_portal->is_active())
-    return false;
-#endif
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = request->url_to(buf);
+  // En mode point d'accès, toute adresse mène au choix du Wi-Fi (c'est ainsi que le téléphone
+  // ouvre la page tout seul). captive_portal garde la liste des réseaux et l'enregistrement.
+  if (portal_active()) {
+    return request->method() == HTTP_GET && !url_is(url.c_str(), url.size(), "/config.json") &&
+           !url_is(url.c_str(), url.size(), "/wifisave");
+  }
   if (url_is(url.c_str(), url.size(), "/")) {
     // "/?diag=1" (dans le cadre de /diag) : laisser web_server servir sa propre page. La valeur est requise :
     // httpd ne reconnaît pas un paramètre sans "=". La page doit être à la racine,
@@ -70,6 +88,10 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
 }
 
 void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
+  if (portal_active()) {
+    send_gz(request, PORTAIL_GZ, PORTAIL_GZ_SIZE);
+    return;
+  }
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = request->url_to(buf);
   if (url_is(url.c_str(), url.size(), "/data.json")) {
@@ -92,14 +114,11 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
     AsyncWebServerResponse *response = request->beginResponse(200, "text/html", DIAG_HTML);
     response->addHeader("Cache-Control", "no-cache");
     request->send(response);
+  } else if (url_is(url.c_str(), url.size(), "/maj")) {
+    // Mise à jour du logiciel, envoyée à /update (composant ota.web_server).
+    send_gz(request, MAJ_GZ, MAJ_GZ_SIZE);
   } else {
-    // "/maj" : mise à jour du logiciel, envoyée à /update (composant ota.web_server). "/" : accueil.
-    bool maj = url_is(url.c_str(), url.size(), "/maj");
-    AsyncWebServerResponse *response =
-        request->beginResponse(200, "text/html", maj ? MAJ_GZ : PAGE_GZ, maj ? MAJ_GZ_SIZE : PAGE_GZ_SIZE);
-    response->addHeader("Content-Encoding", "gzip");
-    response->addHeader("Cache-Control", "no-cache");
-    request->send(response);
+    send_gz(request, PAGE_GZ, PAGE_GZ_SIZE);
   }
 }
 
