@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mise à jour</title>
+<style>
+body{margin:0;background:#14171c;color:#e8eaed;font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding:12px}
+main{max-width:560px;margin:auto}
+h1{font-size:20px;font-weight:600}
+a{color:#58a6ff;text-decoration:none}
+.card{background:#1d2128;border:1px solid #2b313b;border-radius:14px;padding:14px;margin:0 0 12px}
+.note{font-size:14px;color:#9aa3ae;margin:8px 0 0}
+input[type=file]{width:100%;box-sizing:border-box;font-size:16px;color:#e8eaed;margin:10px 0}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#f5b400;color:#14171c;font-size:17px;font-weight:650}
+button:disabled{opacity:.4}
+.bar{height:14px;border-radius:7px;background:#2b313b;overflow:hidden;margin:0 0 10px}
+.bar i{display:block;height:100%;width:0;background:#f5b400}
+.ok{color:#3fb950}.err{color:#f85149}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<p><a href="/">‹ Accueil</a></p>
+<h1>Mise à jour du logiciel</h1>
+<div class="card">
+  <div>Version installée : <b id="ver">…</b></div>
+  <p class="note">Choisissez le fichier dont le nom finit par <b>.ota.bin</b>. Il est dans le dossier
+  Téléchargements ou dans Récents. Les réglages et le Wi-Fi sont conservés.</p>
+  <input type="file" id="file">
+  <p class="note" id="info" hidden></p>
+  <button id="go" disabled>Mettre à jour</button>
+</div>
+<div class="card" id="prog" hidden>
+  <div class="bar"><i id="fill"></i></div>
+  <div id="msg" role="status"></div>
+  <div class="note" id="sec"></div>
+</div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)}, chip=null, busy=false;
+function get(ok,ko){
+  var c=new AbortController(), t=setTimeout(function(){c.abort()},4000);
+  fetch("/data.json",{cache:"no-store",signal:c.signal}).then(function(r){return r.json()})
+    .then(function(j){clearTimeout(t);ok(j)}).catch(function(){clearTimeout(t);if(ko)ko()});
+}
+get(function(j){$("ver").textContent=j.ver;chip=j.chip},function(){$("ver").textContent="inconnue"});
+function info(t,bad){$("info").hidden=false;$("info").className="note"+(bad?" err":"");$("info").textContent=t}
+function msg(t,cls){$("prog").hidden=false;$("msg").className=cls||"";$("msg").textContent=t}
+// Un compteur de secondes montre que le travail avance, même quand la barre ne bouge plus.
+var t0=0;
+setInterval(function(){$("sec").textContent=busy?Math.round((Date.now()-t0)/1000)+" s":""},500);
+
+// Le début d'un fichier .ota.bin donne la puce visée et la version du logiciel.
+$("file").onchange=function(){
+  var f=this.files[0]; $("go").disabled=true; $("info").hidden=true;
+  if(!f) return;
+  var r=new FileReader();
+  r.onload=function(){
+    var d=new Uint8Array(r.result), v="", i;
+    if(d.length<80||d[0]!==0xE9||d[32]!==0x32||d[33]!==0x54||d[34]!==0xCD||d[35]!==0xAB){
+      info("Ce n'est pas un fichier de mise à jour. Il faut celui dont le nom finit par .ota.bin, pas .factory.bin.",true); return; }
+    if(chip!==null&&(d[12]|d[13]<<8)!==chip){
+      info("Ce fichier est pour un autre modèle de carte ESP32.",true); return; }
+    for(i=48;i<80&&d[i];i++) v+=String.fromCharCode(d[i]);
+    info("Version du fichier : "+v); $("go").disabled=false;
+  };
+  r.onerror=function(){info("Impossible de lire ce fichier.",true)};
+  r.readAsArrayBuffer(f.slice(0,80));
+};
+
+function end(t){busy=false;$("go").disabled=false;$("file").disabled=false;msg(t,"err")}
+$("go").onclick=function(){
+  var f=$("file").files[0]; if(!f||busy) return;
+  busy=true; t0=Date.now(); $("go").disabled=true; $("file").disabled=true; $("fill").style.width="0";
+  msg("Mise à jour en cours : 0 %. Ne fermez pas cette page.");
+  var x=new XMLHttpRequest(), d=new FormData(), sent=false; d.append("file",f);
+  x.open("POST","/update");
+  x.upload.onprogress=function(e){
+    if(!e.lengthComputable) return;
+    var p=Math.floor(e.loaded*100/e.total); sent=p>=100; $("fill").style.width=p+"%";
+    msg(p<100?"Mise à jour en cours : "+p+" %. Ne fermez pas cette page.":"Fichier envoyé. Installation en cours, ne fermez pas cette page.");
+  };
+  x.onload=function(){
+    if(x.status===200&&/Successful/.test(x.responseText)) restart();
+    else end("La mise à jour a échoué. L'ancienne version reste installée. Réessayez.");
+  };
+  // Tout est envoyé : l'appareil a pu redémarrer avant de finir sa réponse.
+  x.onerror=function(){if(sent) restart(); else end("La connexion a été coupée. Vérifiez le Wi-Fi, puis rechargez cette page pour voir la version installée.")};
+  x.send(d);
+};
+
+// Attendre le redémarrage : l'appareil répond et fonctionne depuis moins longtemps que l'envoi.
+function restart(){
+  var t1=Date.now();
+  msg("Installation terminée. L'ESP32 redémarre…");
+  function again(){
+    if(Date.now()-t1>120000){end("L'ESP32 a reçu la mise à jour, mais ne répond pas encore. Ouvrez l'accueil dans une minute.");return}
+    setTimeout(poll,2000);
+  }
+  function poll(){get(function(j){
+    if(j.up>(Date.now()-t1)/1000+1){   // pas encore redémarré
+      if(Date.now()-t1>30000) end("La mise à jour a échoué. L'ancienne version reste installée. Réessayez.");
+      else again();
+      return;
+    }
+    busy=false; $("ver").textContent=j.ver; $("file").disabled=false; $("file").value=""; $("info").hidden=true;
+    msg("Mise à jour terminée. Version installée : "+j.ver+".","ok");
+  },again)}
+  again();
+}
+window.onbeforeunload=function(){if(busy) return true};
+})();
+</script>
+</body>
+</html>

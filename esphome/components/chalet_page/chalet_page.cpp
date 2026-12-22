@@ -15,6 +15,10 @@
 #include <ctime>
 #include <vector>
 
+#ifndef ESPHOME_PROJECT_VERSION
+#define ESPHOME_PROJECT_VERSION "inconnue"
+#endif
+
 namespace esphome::chalet_page {
 
 static const char *const TAG = "chalet_page";
@@ -29,7 +33,8 @@ static const char *const DIAG_HTML =
     "a{display:inline-block;padding:8px 16px;border-radius:10px;background:#1d2128;border:1px solid #2b313b;"
     "color:#58a6ff;font-weight:600;text-decoration:none}"
     "iframe{flex:1;border:0;width:100%}"
-    "</style></head><body><nav><a href='/'>&lsaquo; Accueil</a><span>Diagnostic et journal</span></nav>"
+    "</style></head><body><nav><a href='/'>&lsaquo; Accueil</a><span>Diagnostic et journal</span>"
+    "<a href='/maj' style='margin-left:auto'>Mise à jour</a></nav>"
     "<iframe src='/?diag=1'></iframe></body></html>";
 
 using namespace chalet_core;
@@ -61,7 +66,7 @@ bool ChaletPage::canHandle(AsyncWebServerRequest *request) const {
   return url_is(url.c_str(), url.size(), "/data.json") ||
          url_is(url.c_str(), url.size(), "/history.json") || url_is(url.c_str(), url.size(), "/diag") ||
          url_is(url.c_str(), url.size(), "/settime") || url_is(url.c_str(), url.size(), "/events.json") ||
-         url_is(url.c_str(), url.size(), "/reglages");
+         url_is(url.c_str(), url.size(), "/reglages") || url_is(url.c_str(), url.size(), "/maj");
 }
 
 void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
@@ -88,7 +93,10 @@ void ChaletPage::handleRequest(AsyncWebServerRequest *request) {
     response->addHeader("Cache-Control", "no-cache");
     request->send(response);
   } else {
-    AsyncWebServerResponse *response = request->beginResponse(200, "text/html", PAGE_GZ, PAGE_GZ_SIZE);
+    // "/maj" : mise à jour du logiciel, envoyée à /update (composant ota.web_server). "/" : accueil.
+    bool maj = url_is(url.c_str(), url.size(), "/maj");
+    AsyncWebServerResponse *response =
+        request->beginResponse(200, "text/html", maj ? MAJ_GZ : PAGE_GZ, maj ? MAJ_GZ_SIZE : PAGE_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");
     response->addHeader("Cache-Control", "no-cache");
     request->send(response);
@@ -168,12 +176,13 @@ void ChaletPage::send_data_(AsyncWebServerRequest *request) {
   }
   // Appareils installés (page Réglages) : la page masque ce qui est absent.
   const Settings &st = this->core_->settings();
-  char tail[320];
+  char tail[400];
   snprintf(tail, sizeof(tail),
            "},\"up\":%u,\"now\":%u,\"sd\":\"%s\",\"oldest\":%u,\"gen\":%s,\"evn\":%u,"
-           "\"cfg\":{\"c2\":%s,\"shunt\":%s,\"fn\":%u,\"cap\":%u}}",
+           "\"ver\":\"%s\",\"chip\":%u,\"cfg\":{\"c2\":%s,\"shunt\":%s,\"fn\":%u,\"cap\":%u}}",
            (unsigned) (millis() / 1000), (unsigned) ChaletCore::now_epoch(), sd, oldest, gen,
-           (unsigned) this->core_->events_seq(), st.classic2[0] ? "true" : "false",
+           (unsigned) this->core_->events_seq(), ESPHOME_PROJECT_VERSION,
+           (unsigned) CONFIG_IDF_FIRMWARE_CHIP_ID, st.classic2[0] ? "true" : "false",
            this->core_->shunt_enabled() ? "true" : "false", st.aux_fn, st.capacity_ah);
   out += tail;
   request->send(200, "application/json", out.c_str());
