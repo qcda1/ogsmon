@@ -165,8 +165,20 @@ var last=0, hist=null;
 
 function fmt(v,d){ if(v===null||v===undefined) return "–"; return Number(v).toFixed(d||0).replace(".",","); }
 
+// Requête avec délai maximal. Si l'ESP32 redémarre pendant une réponse, le navigateur attend
+// sinon plusieurs minutes, et après 6 requêtes perdues il n'en envoie plus aucune.
+function get(url,ms){
+  var c=window.AbortController?new AbortController():null, t=c&&setTimeout(function(){c.abort();},ms);
+  return fetch(url,{cache:"no-store",signal:c?c.signal:undefined})
+    .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .finally(function(){ clearTimeout(t); });
+}
+
+var loading=false;
 function load(){
-  fetch("/data.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+  if(loading) return;
+  loading=true;
+  get("/data.json",10000).finally(function(){ loading=false; }).then(function(j){
     document.getElementById("ver").textContent="Version "+j.ver;
     last=Date.now();
     if(!j.now&&!timeSent){ timeSent=true; fetch("/settime?t="+Math.floor(Date.now()/1000)).catch(function(){}); }
@@ -235,7 +247,7 @@ function showEvents(){
   ul.innerHTML=h||'<li><span>Aucun événement</span></li>';
 }
 function loadEvents(){
-  fetch("/events.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){ evList=j.e||[]; showEvents(); }).catch(function(){});
+  get("/events.json",15000).then(function(j){ evList=j.e||[]; showEvents(); }).catch(function(){ evn=null; });
 }
 
 function tick(){
@@ -245,7 +257,7 @@ function tick(){
   st.textContent=a<15?"à jour":"il y a "+a+" s"; st.className=a<30?"":"stale";
 }
 
-var sd=false, sdStatus="", devNow=0, timeSent=false, rangeH=12, endT=null, histTimer=null, req=0;
+var sd=false, sdStatus="", devNow=0, timeSent=false, rangeH=12, endT=null, histTimer=null, histErr=false, req=0;
 var $id=function(i){return document.getElementById(i)};
 
 function loadHist(){
@@ -254,7 +266,8 @@ function loadHist(){
     // 12 h : chaque lecture de 30 s ; 24 h : moyennes de 1 min ; 7 jours : moyennes de 10 min.
     var n=rangeH<=12?rangeH*120:rangeH<=24?rangeH*60:rangeH*6;
     url+="&from="+from+"&to="+to+"&n="+n; }
-  fetch(url,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+  histErr=false;
+  get(url,30000).then(function(j){
     if(my!==req||j.key!==$id("series").value) return;
     var pts=[], t0, st;
     if(j.start){ t0=j.start*1000; st=j.step*1000; }
@@ -262,7 +275,12 @@ function loadHist(){
     for(var i=0;i<j.data.length;i++) pts.push([t0+i*st+(j.start?st/2:0), (j.data[i]===null||Math.abs(j.data[i])>=32767)?null:j.data[i]/j.scale]);
     hist={key:j.key,pts:pts,step:st,from:j.start?j.start*1000:Date.now()-rangeH*3600000,to:j.start?(endT||Date.now()):Date.now()};
     draw();
-  }).catch(function(){});
+  }).catch(function(){
+    if(my!==req) return;
+    // Sans réponse : le dire et réessayer, sans attendre la mise à jour de chaque minute.
+    histErr=true; draw();
+    clearTimeout(histTimer); histTimer=setTimeout(function(){ if(my===req) loadHist(); },15000);
+  });
 }
 
 var MOIS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
@@ -278,7 +296,7 @@ function draw(){
   $id("crange").textContent = (sd||hist) ? (dday(t0)+" "+hhmm(t0)+" – "+(dday(t0)===dday(t1)?"":dday(t1)+" ")+hhmm(t1)
     +(sd||!sdStatus||sdStatus==="desactivee"?"":" · 12 h en mémoire (carte SD : "+sdStatus+")")) : "";
   var vals=pts.filter(function(p){return p[1]!==null}).map(function(p){return p[1]});
-  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas de données pour cette période':'Chargement…')+'</text>';
+  if(!vals.length){ svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#9aa3ae" font-size="14" text-anchor="middle">'+(hist?'Pas de données pour cette période':histErr?'Pas de réponse, nouvel essai dans quelques secondes…':'Chargement…')+'</text>';
     $id("cmin").textContent=""; $id("cmax").textContent=""; return; }
   var lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
   if(key==="soc"){lo=0;hi=100;} else if(key==="ptot"||key==="c1_p"||key==="c2_p"||key==="load_p"){lo=Math.min(lo,0);hi=Math.max(hi,100);}

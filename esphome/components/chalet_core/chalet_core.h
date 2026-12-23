@@ -153,11 +153,11 @@ class ChaletCore : public Component {
   const char *sd_status() const;
   /// Plus ancienne date sur la carte (AAAAMMJJ), 0 si aucune.
   uint32_t sd_oldest_day() const;
-  /// Moyennes de la courbe par tranches lues sur la carte SD. Remplit start et step ;
-  /// écrit dans out les valeurs entières séparées par des virgules ("null" sans donnée).
+  /// Prépare la lecture sur la carte SD des moyennes de la courbe par tranches (remplit q).
   /// Retourne false si la carte n'est pas disponible.
-  bool sd_query(const SensorEntry &entry, uint32_t from, uint32_t to, uint32_t npts, uint32_t &start,
-                uint32_t &step, std::string &out);
+  bool sd_query(const SensorEntry &entry, uint32_t from, uint32_t to, uint32_t npts, HistoryQuery &q);
+  /// Ajoute à out les valeurs suivantes (environ max_len octets). Retourne false quand tout est lu.
+  bool sd_query_next(HistoryQuery &q, std::string &out, size_t max_len);
 
   // Génératrice
   bool generator_enabled() const { return this->gen_running_ != nullptr; }

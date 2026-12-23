@@ -8,6 +8,8 @@
 #include "esphome/components/captive_portal/captive_portal.h"
 #endif
 
+#include <esp_http_server.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -214,13 +216,45 @@ void ChaletPage::set_time_(AsyncWebServerRequest *request) {
   request->send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
+// Réponse JSON envoyée par morceaux d'environ 1 ko. Bâtir une longue réponse au complet
+// demandait plusieurs blocs de 6 à 9 ko d'un seul tenant : quand la mémoire n'en avait plus,
+// l'ESP32 redémarrait.
+struct ChunkedJson {
+  static constexpr size_t CHUNK = 1024;
+
+  explicit ChunkedJson(httpd_req_t *req) : req_(req) {
+    this->text.reserve(CHUNK + 256);
+    httpd_resp_set_type(req, "application/json");
+  }
+  /// Envoie le texte accumulé. Retourne false si le navigateur ne répond plus.
+  bool flush() {
+    if (this->ok_ && !this->text.empty())
+      this->ok_ = httpd_resp_send_chunk(this->req_, this->text.data(), this->text.size()) == ESP_OK;
+    this->text.clear();
+    return this->ok_;
+  }
+  bool flush_if_full() { return this->text.size() < CHUNK || this->flush(); }
+  void finish() {
+    if (this->flush())
+      this->ok_ = httpd_resp_send_chunk(this->req_, nullptr, 0) == ESP_OK;
+    if (!this->ok_)  // réponse incomplète : fermer, pour que le navigateur n'attende pas la suite
+      httpd_sess_trigger_close(this->req_->handle, httpd_req_to_sockfd(this->req_));
+  }
+
+  std::string text;
+
+ protected:
+  httpd_req_t *req_;
+  bool ok_{true};
+};
+
 static uint32_t param_u32(AsyncWebServerRequest *request, const char *name) {
   auto *p = request->getParam(name);
   return p == nullptr ? 0 : strtoul(p->value().c_str(), nullptr, 10);
 }
 
 void ChaletPage::send_history_(AsyncWebServerRequest *request) {
-  // Une seule courbe par requête (?k=cle) : la réponse reste petite (~5 ko pour 720 points).
+  // Une seule courbe par requête (?k=cle), envoyée par morceaux : jusqu'à ~9 ko pour 1440 points.
   std::string key;
   auto *param = request->getParam("k");
   if (param != nullptr)
@@ -231,69 +265,72 @@ void ChaletPage::send_history_(AsyncWebServerRequest *request) {
     return;
   }
   const History *h = entry->history;
+  ChunkedJson out(*request);
+  char head[128];
   // Plage demandée (from/to en heure UTC, n points) : lue sur la carte SD.
   uint32_t from = param_u32(request, "from"), to = param_u32(request, "to"), npts = param_u32(request, "n");
-  if (from && to > from) {
-    std::string data;
-    uint32_t start = 0, step = 0;
-    if (this->core_->sd_query(*entry, from, to, npts, start, step, data)) {
-      char head[160];
-      snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%g,\"data\":[", entry->key,
-               (unsigned) start, (unsigned) step, h->scale);
-      std::string out = head;
-      out += data;
-      out += "]}";
-      request->send(200, "application/json", out.c_str());
-      return;
+  HistoryQuery q;
+  if (from && to > from && this->core_->sd_query(*entry, from, to, npts, q)) {
+    snprintf(head, sizeof(head), "{\"key\":\"%s\",\"start\":%u,\"step\":%u,\"scale\":%d,\"data\":[", entry->key,
+             (unsigned) q.start, (unsigned) q.step, (int) h->scale);
+    out.text += head;
+    while (this->core_->sd_query_next(q, out.text, ChunkedJson::CHUNK)) {
+      if (!out.flush())
+        break;  // le navigateur est parti
     }
+    out.text += "]}";
+    out.finish();
+    return;
   }
-  std::string out;
-  out.reserve(96 + h->count * 7);
-  char head[128];
-  snprintf(head, sizeof(head), "{\"key\":\"%s\",\"interval\":%u,\"age\":%u,\"scale\":%g,\"data\":[", entry->key,
+  snprintf(head, sizeof(head), "{\"key\":\"%s\",\"interval\":%u,\"age\":%u,\"scale\":%d,\"data\":[", entry->key,
            (unsigned) (this->core_->history_interval_ms() / 1000), (unsigned) (this->core_->history_age_ms() / 1000),
-           h->scale);
-  out += head;
+           (int) h->scale);
+  out.text += head;
   // Du plus ancien au plus récent, valeurs entières (diviser par scale).
   size_t n = h->points.size();
-  size_t start = (h->head + n - h->count) % n;
+  size_t count = h->count;
+  size_t start = (h->head + n - count) % n;
   char num[8];
-  for (size_t i = 0; i < h->count; i++) {
+  for (size_t i = 0; i < count; i++) {
     if (i)
-      out += ',';
+      out.text += ',';
     int16_t p = h->points[(start + i) % n];
     if (p == HISTORY_NONE) {
-      out += "null";
+      out.text += "null";
     } else {
       snprintf(num, sizeof(num), "%d", p);
-      out += num;
+      out.text += num;
     }
+    if (!out.flush_if_full())
+      break;
   }
-  out += "]}";
-  request->send(200, "application/json", out.c_str());
+  out.text += "]}";
+  out.finish();
 }
 
 void ChaletPage::send_events_(AsyncWebServerRequest *request) {
   std::vector<Event> events = this->core_->events_copy();
-  std::string out = "{\"e\":[";
-  out.reserve(32 + events.size() * 90);
+  ChunkedJson out(*request);
+  out.text += "{\"e\":[";
   bool first = true;
   for (const auto &e : events) {
     if (!first)
-      out += ',';
+      out.text += ',';
     first = false;
     char head[32];
     snprintf(head, sizeof(head), "[%u,%u,\"", (unsigned) e.t, (unsigned) e.type);
-    out += head;
+    out.text += head;
     for (char c : e.text) {
       if (c == '"' || c == '\\')
-        out += '\\';
-      out += c;
+        out.text += '\\';
+      out.text += c;
     }
-    out += "\"]";
+    out.text += "\"]";
+    if (!out.flush_if_full())
+      break;
   }
-  out += "]}";
-  request->send(200, "application/json", out.c_str());
+  out.text += "]}";
+  out.finish();
 }
 
 }  // namespace esphome::chalet_page

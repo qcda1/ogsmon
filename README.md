@@ -88,8 +88,8 @@ Chaque type de puce a son propre logiciel : celui d'une autre puce ne démarre p
 
 | Carte | Première installation | Mise à jour |
 |---|---|---|
-| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32-0.2.1.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.1.factory.bin) | [chalet-esp32-0.2.1.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.1.ota.bin) |
-| **ESP32-C3 Super Mini** (4 Mo) | [chalet-c3-supermini-0.2.1.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.1.factory.bin) | [chalet-c3-supermini-0.2.1.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.1.ota.bin) |
+| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32-0.2.2.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.2.factory.bin) | [chalet-esp32-0.2.2.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.2.ota.bin) |
+| **ESP32-C3 Super Mini** (4 Mo) | [chalet-c3-supermini-0.2.2.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.2.factory.bin) | [chalet-c3-supermini-0.2.2.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.2.ota.bin) |
 
 Les puces S2, S3 et C6 ne sont pas prises en charge pour l'instant. La C3 Super Mini est
 minuscule, mais sa petite antenne porte moins loin : placez-la près du routeur.
