@@ -113,7 +113,8 @@ chalet_core:
       - {label: CLASSIC2, sensor: c2_config}
 
 # SmartShunt : placé entre les Classic et les charges, il mesure seulement la
-# consommation (pas la recharge solaire). Courant négatif = consommation.
+# consommation (pas la recharge solaire). Valeurs affichées du point de vue de la
+# batterie : retrait (charges) négatif, dépôt (génératrice en marche) positif.
 esp32_ble_tracker:
   scan_parameters:
     active: false      # l'instant readout n'a besoin que des annonces passives
@@ -145,7 +146,7 @@ sensor:
       - lambda: |-
           if (std::fabs(x) > 20000) return {};
           return x;
-      - multiply: -1             # positif = consommation
+      - multiply: -1             # affiché du point de vue de la batterie : retrait négatif, dépôt positif
       - throttle_average: 10s
       - timeout: {timeout: 2min, value: !lambda return NAN;}
   - platform: victron_ble

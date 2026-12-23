@@ -137,7 +137,7 @@ tension (l'ESP32 démarrerait en mode programmation).
 Lu en Bluetooth (« instant readout ») avec le composant
 [esphome-victron_ble](https://github.com/Fabian-Schmidt/esphome-victron_ble), version figée.
 Le SmartShunt est branché entre les Classic et les charges : il mesure seulement la
-consommation. La page affiche Consommation (W, positif = consommation), le courant et
+consommation. La page affiche Consommation (W, négatif = retrait de la batterie, positif = dépôt, quand la génératrice charge), le courant et
 la tension. Sans annonce reçue depuis 2 minutes, les valeurs passent à « inconnu ».
 L'écoute Bluetooth démarre seulement quand le Wi-Fi est relié et qu'un SmartShunt est réglé :
 elle partage la radio du Wi-Fi et pourrait empêcher un téléphone de rejoindre le point d'accès.
