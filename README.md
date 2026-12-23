@@ -88,8 +88,8 @@ Chaque type de puce a son propre logiciel : celui d'une autre puce ne démarre p
 
 | Carte | Première installation | Mise à jour |
 |---|---|---|
-| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32-0.2.0.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.0.factory.bin) | [chalet-esp32-0.2.0.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.0.ota.bin) |
-| **ESP32-C3 Super Mini** (4 Mo) | [chalet-c3-supermini-0.2.0.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.0.factory.bin) | [chalet-c3-supermini-0.2.0.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.0.ota.bin) |
+| « DevKit » avec module **ESP-WROOM-32** (4 Mo) | [chalet-esp32-0.2.1.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.1.factory.bin) | [chalet-esp32-0.2.1.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-esp32-0.2.1.ota.bin) |
+| **ESP32-C3 Super Mini** (4 Mo) | [chalet-c3-supermini-0.2.1.factory.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.1.factory.bin) | [chalet-c3-supermini-0.2.1.ota.bin](https://raw.githubusercontent.com/qcda1/ogsmon/main/firmware/chalet-c3-supermini-0.2.1.ota.bin) |
 
 Les puces S2, S3 et C6 ne sont pas prises en charge pour l'instant. La C3 Super Mini est
 minuscule, mais sa petite antenne porte moins loin : placez-la près du routeur.
@@ -166,7 +166,8 @@ C'est fait : l'ESP32 contient maintenant le logiciel.
    **Chalet-Energie**. Mot de passe : **`chalet1234`**
 3. Une page s'ouvre toute seule. Sinon, ouvrez le navigateur à l'adresse
    `http://192.168.4.1`.
-4. Choisissez le Wi-Fi du chalet, entrez son mot de passe et enregistrez.
+4. Touchez le Wi-Fi du chalet dans la liste, entrez son mot de passe et enregistrez. Si vous écrivez
+   son nom vous-même, respectez les majuscules et les minuscules.
 5. Le réseau *Chalet-Energie* disparaît. Remettez votre téléphone sur le Wi-Fi du chalet.
 
 ### 3. Entrer les réglages

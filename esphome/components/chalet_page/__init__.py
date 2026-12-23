@@ -6,6 +6,7 @@ Sert :
   /history.json  historique (un point par intervalle, moyenne des lectures)
   /events.json   journal d'événements (génératrice, changements de configuration)
   /reglages      réglages de l'installation (adresses, SmartShunt, génératrice, batterie)
+  (point d'accès) choix du Wi-Fi (portail.html), à la place de la page de captive_portal
   /maj           mise à jour du logiciel (maj.html), envoyée à /update
   /settime?t=    donne l'heure du navigateur si l'ESP32 ne l'a pas
   /diag          barre « Accueil » + la page standard d'ESPHome (/?diag=1) dans un cadre
@@ -86,7 +87,7 @@ async def to_code(config):
         esp32.add_idf_sdkconfig_option("CONFIG_APP_PROJECT_VER_FROM_CONFIG", True)
         esp32.add_idf_sdkconfig_option("CONFIG_APP_PROJECT_VER", project[CONF_VERSION])
 
-    for name, file in (("PAGE_GZ", "page.html"), ("MAJ_GZ", "maj.html")):
+    for name, file in (("PAGE_GZ", "page.html"), ("MAJ_GZ", "maj.html"), ("PORTAIL_GZ", "portail.html")):
         page = (Path(__file__).parent / file).read_bytes()
         data = gzip.compress(page, compresslevel=9, mtime=0)
         body = ", ".join(str(b) for b in data)

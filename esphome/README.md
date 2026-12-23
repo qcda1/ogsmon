@@ -153,6 +153,10 @@ via Bluetooth : activé, puis « Afficher » pour lire la MAC et la clé à mett
 3. Brancher l'ESP32 en USB : `esphome run chalet-esp32.yaml`.
 4. Ouvrir `http://chalet-energie.local` (ou l'adresse IP de l'appareil).
 
+`esphome run` garde le Wi-Fi et les réglages déjà en flash. Pour repartir d'une carte vide
+(essayer la première mise en service, par exemple), l'effacer d'abord :
+`esptool --port <port> erase-flash`.
+
 ## Refaire le firmware public
 
 Le dossier `../firmware/` contient le firmware installable sans ESPHome (voir le README à la
@@ -165,7 +169,7 @@ l'accueil et fait partie du nom des fichiers. Remplacer ensuite les anciens fich
 `firmware/` et les noms dans le README à la racine.
 
 ```
-V=0.2.0
+V=0.2.1
 esphome compile chalet-esp32-public.yaml
 cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32-$V.factory.bin
 cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32-$V.ota.bin
