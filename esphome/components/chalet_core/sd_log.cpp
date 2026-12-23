@@ -192,81 +192,109 @@ uint32_t SdLog::oldest_day() {
   return best;
 }
 
-bool SdLog::query(const char *key, uint32_t from, uint32_t to, uint32_t step, std::string &out) {
-  if (!this->mounted_ || to <= from || step == 0)
+bool SdLog::begin(HistoryQuery &q) {
+  if (!this->mounted_ || q.end <= q.start || q.step == 0)
     return false;
-  size_t nb = (to - from + step - 1) / step;
-  if (nb > 2000)
+  q.buckets = (q.end - q.start + q.step - 1) / q.step;
+  if (q.buckets > 2000)
     return false;
-  std::vector<float> sum(nb, 0.0f);
-  std::vector<uint16_t> cnt(nb, 0);
-  {
-    std::lock_guard<std::mutex> guard(this->lock_);
-    std::vector<uint8_t> buf;
-    for (uint32_t day = from / 86400; day <= (to - 1) / 86400; day++) {
-      char path[32];
-      day_path(day * 86400, path, sizeof(path));
-      FILE *f = fopen(path, "rb");
-      if (f == nullptr)
-        continue;
-      uint8_t header[HEADER_SIZE];
-      if (fread(header, 1, HEADER_SIZE, f) != HEADER_SIZE || memcmp(header, "OGS1", 4) != 0) {
-        fclose(f);
-        continue;
+  q.cur = 0;
+  q.sum = 0;
+  q.count = 0;
+  q.day = q.start / 86400;
+  q.offset = 0;
+  return true;
+}
+
+FILE *SdLog::open_day_(HistoryQuery &q) {
+  char path[32];
+  day_path(q.day * 86400, path, sizeof(path));
+  FILE *f = fopen(path, "rb");
+  if (f == nullptr)
+    return nullptr;
+  if (q.offset != 0) {
+    if (fseek(f, q.offset, SEEK_SET) == 0)
+      return f;
+    fclose(f);
+    return nullptr;
+  }
+  uint8_t header[HEADER_SIZE];
+  size_t n = 0;
+  if (fread(header, 1, HEADER_SIZE, f) == HEADER_SIZE && memcmp(header, "OGS1", 4) == 0)
+    n = header[4];
+  // Position de la clé dans la liste de l'en-tête.
+  header[HEADER_SIZE - 1] = 0;
+  size_t klen = strlen(q.key), i = 0;
+  for (const char *p = reinterpret_cast<const char *>(header + 8); i < n; i++) {
+    const char *c = strchr(p, ',');
+    size_t len = c ? static_cast<size_t>(c - p) : strlen(p);
+    if (len == klen && strncmp(p, q.key, len) == 0) {
+      q.index = i;
+      q.rec_len = 4 + 2 * n;
+      q.offset = HEADER_SIZE;
+      return f;
+    }
+    if (c == nullptr)
+      break;
+    p = c + 1;
+  }
+  fclose(f);
+  return nullptr;
+}
+
+bool SdLog::read_next(HistoryQuery &q, std::string &out, size_t max_len) {
+  // Écrit les tranches terminées avant `until` ; false si out est plein avant d'y arriver.
+  auto emit_until = [&](size_t until) {
+    while (q.cur < until) {
+      if (out.size() >= max_len)
+        return false;
+      if (q.cur > 0)
+        out += ',';
+      if (q.count == 0) {
+        out += "null";
+      } else {
+        char num[12];
+        snprintf(num, sizeof(num), "%ld", lroundf(q.sum / q.count));
+        out += num;
       }
-      size_t n = header[4];
-      // Position de la clé dans la liste de l'en-tête.
-      header[HEADER_SIZE - 1] = 0;
-      const char *keys = reinterpret_cast<const char *>(header + 8);
-      int idx = -1, i = 0;
-      size_t klen = strlen(key);
-      for (const char *p = keys; *p; i++) {
-        const char *c = strchr(p, ',');
-        size_t len = c ? static_cast<size_t>(c - p) : strlen(p);
-        if (len == klen && strncmp(p, key, len) == 0) {
-          idx = i;
-          break;
-        }
-        if (c == nullptr)
-          break;
-        p = c + 1;
-      }
-      if (idx < 0 || idx >= (int) n) {
-        fclose(f);
-        continue;
-      }
-      size_t rec = 4 + 2 * n;
-      buf.resize(rec * 128);
+      q.sum = 0;
+      q.count = 0;
+      q.cur++;
+    }
+    return true;
+  };
+
+  std::lock_guard<std::mutex> guard(this->lock_);
+  while (q.day <= (q.end - 1) / 86400) {
+    FILE *f = this->mounted_ ? open_day_(q) : nullptr;
+    if (f != nullptr) {
+      q.buf.resize(q.rec_len * 64);
       size_t got;
-      while ((got = fread(buf.data(), 1, buf.size(), f)) >= rec) {
-        for (size_t o = 0; o + rec <= got; o += rec) {
+      while ((got = fread(q.buf.data(), 1, q.buf.size(), f)) >= q.rec_len) {
+        for (size_t o = 0; o + q.rec_len <= got; o += q.rec_len, q.offset += q.rec_len) {
           uint32_t t;
           int16_t v;
-          memcpy(&t, &buf[o], 4);
-          memcpy(&v, &buf[o + 4 + 2 * idx], 2);
-          if (t < from || t >= to || v == NONE || v <= -32767 || v >= 32767)  // vide ou écrêtée (lecture aberrante)
+          memcpy(&t, &q.buf[o], 4);
+          memcpy(&v, &q.buf[o + 4 + 2 * q.index], 2);
+          if (t < q.start || t >= q.end || v == NONE || v <= -32767 || v >= 32767)  // vide ou écrêtée (lecture aberrante)
             continue;
-          size_t b = (t - from) / step;
-          sum[b] += v;
-          cnt[b]++;
+          size_t b = (t - q.start) / q.step;
+          if (b < q.cur)
+            continue;  // l'horloge a reculé : tranche déjà envoyée
+          if (!emit_until(b)) {
+            fclose(f);
+            return true;  // reprendre à cet enregistrement
+          }
+          q.sum += v;
+          q.count++;
         }
       }
       fclose(f);
     }
+    q.day++;
+    q.offset = 0;
   }
-  out.reserve(out.size() + nb * 6);
-  char num[12];
-  for (size_t b = 0; b < nb; b++) {
-    if (b)
-      out += ',';
-    if (cnt[b] == 0) {
-      out += "null";
-    } else {
-      snprintf(num, sizeof(num), "%ld", lroundf(sum[b] / cnt[b]));
-      out += num;
-    }
-  }
-  return true;
+  return !emit_until(q.buckets);
 }
 
 bool SdLog::append_events(const std::string &text) {

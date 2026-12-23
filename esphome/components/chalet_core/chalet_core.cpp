@@ -11,6 +11,10 @@
 #include <ctime>
 #include <sys/time.h>
 
+#ifdef USE_ESP32
+#include <esp_system.h>
+#endif
+
 namespace esphome::chalet_core {
 
 static const char *const TAG = "chalet_core";
@@ -34,6 +38,44 @@ void ChaletCore::add_sensor(const char *key, sensor::Sensor *s, bool history) {
   this->sensors_.push_back({key, s, h});
 }
 
+// Cause du démarrage, pour distinguer dans le journal une coupure de courant d'un plantage.
+static std::string start_text() {
+  const char *why = nullptr;
+#ifdef USE_ESP32
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:
+      why = "mise sous tension";
+      break;
+    case ESP_RST_SW:
+      why = "redémarrage demandé (mise à jour, réglages ou Wi-Fi perdu)";
+      break;
+    case ESP_RST_PANIC:
+      why = "erreur du programme";
+      break;
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+      why = "programme bloqué (chien de garde)";
+      break;
+    case ESP_RST_BROWNOUT:
+      why = "tension d'alimentation trop basse";
+      break;
+    case ESP_RST_EXT:
+    case ESP_RST_USB:
+      why = "bouton ou câble USB";
+      break;
+    default:
+      break;
+  }
+#endif
+  std::string out = "Démarrage du moniteur";
+  if (why != nullptr) {
+    out += " – ";
+    out += why;
+  }
+  return out;
+}
+
 void ChaletCore::setup() {
   this->load_settings_();
   if (this->settings_.aux_fn == 0)
@@ -43,7 +85,7 @@ void ChaletCore::setup() {
   if (this->gen_running_ != nullptr)
     this->gen_pref_ = global_preferences->make_preference<GenSaved>(fnv1_hash("chalet_gen"), true);
   this->gen_last_ms_ = millis();
-  this->add_event(EV_INFO, "Démarrage du moniteur");
+  this->add_event(EV_INFO, start_text());
   this->set_interval("events", 1000, [this]() { this->events_tick_(); });
 #ifdef USE_CHALET_SD
   if (this->sd_ != nullptr) {
@@ -174,20 +216,30 @@ uint32_t ChaletCore::sd_oldest_day() const {
   return 0;
 }
 
-bool ChaletCore::sd_query(const SensorEntry &entry, uint32_t from, uint32_t to, uint32_t npts, uint32_t &start,
-                          uint32_t &step, std::string &out) {
+bool ChaletCore::sd_query(const SensorEntry &entry, uint32_t from, uint32_t to, uint32_t npts, HistoryQuery &q) {
 #ifdef USE_CHALET_SD
   if (this->sd_ == nullptr || !this->sd_->mounted() || from == 0 || to <= from)
     return false;
   if (npts < 10 || npts > 1500)
     npts = 720;
   uint32_t base = this->sd_interval_ms_ / 1000;
-  step = std::max(base, (to - from + npts - 1) / npts);
+  uint32_t step = std::max(base, (to - from + npts - 1) / npts);
   step = (step + base - 1) / base * base;  // multiple de l'intervalle d'enregistrement
   // Groupes alignés sur l'horloge : une même période donne toujours la même moyenne,
   // quel que soit le moment où on regarde.
-  start = from - from % step;
-  return this->sd_->query(entry.key, start, to, step, out);
+  q.key = entry.key;
+  q.start = from - from % step;
+  q.end = to;
+  q.step = step;
+  return this->sd_->begin(q);
+#else
+  return false;
+#endif
+}
+
+bool ChaletCore::sd_query_next(HistoryQuery &q, std::string &out, size_t max_len) {
+#ifdef USE_CHALET_SD
+  return this->sd_->read_next(q, out, max_len);
 #else
   return false;
 #endif

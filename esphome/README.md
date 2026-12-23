@@ -83,8 +83,8 @@ une valeur `int16` par courbe (valeur × 10 pour les courbes à décimales,
   seuils bas et haut AUX1 (registres 4166 et 4172, valeur brute, en % pour SOC% Low/High).
   Mode attendu 1 (Auto), fonction attendue 23 (SOC% Low) : sinon la ligne est en rouge
   (valeurs attendues dans `page.html`, `AUX_MODE_OK` et `AUX_FN_OK`).
-- **Événements (bas de la page) :** démarrage du moniteur, démarrage et arrêt de la
-  génératrice, changements de mode ou de fonction AUX (en rouge : ils brisent
+- **Événements (bas de la page) :** démarrage du moniteur et sa cause (mise sous tension,
+  erreur du programme, tension trop basse…), démarrage et arrêt de la génératrice, changements de mode ou de fonction AUX (en rouge : ils brisent
   l'automatisme de la génératrice), changements de seuils et délais AUX (couleur
   normale). Les plus récents en haut ; la liste défile (environ 10 lignes visibles).
 
@@ -165,7 +165,7 @@ l'accueil et fait partie du nom des fichiers. Remplacer ensuite les anciens fich
 `firmware/` et les noms dans le README à la racine.
 
 ```
-V=0.2.1
+V=0.2.2
 esphome compile chalet-esp32-public.yaml
 cp .esphome/build/chalet-energie/build/firmware.factory.bin ../firmware/chalet-esp32-$V.factory.bin
 cp .esphome/build/chalet-energie/build/firmware.ota.bin ../firmware/chalet-esp32-$V.ota.bin

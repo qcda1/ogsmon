@@ -15,7 +15,7 @@ esphome:
     name: qcda1.ogsmon
     # Affichée au bas de l'accueil et dans la page Mise à jour. À augmenter à chaque
     # .bin publié dans firmware/ (elle fait partie du nom du fichier).
-    version: "0.2.1"
+    version: "0.2.2"
 
 logger:
   logs:
@@ -252,7 +252,7 @@ sensor:
     unit_of_measurement: kWh
     device_class: energy
     accuracy_decimals: 1
-    update_interval: 60s
+    update_interval: 10s
     lambda: |-
       float a = id(c1_today).state, b = id(c2_today).state;
       if (std::isnan(a) && std::isnan(b)) return NAN;

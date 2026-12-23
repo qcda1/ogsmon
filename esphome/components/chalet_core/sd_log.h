@@ -1,12 +1,39 @@
 #pragma once
 
 #include "esphome/core/defines.h"
-#ifdef USE_CHALET_SD
 
+#include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
+
+namespace esphome::chalet_core {
+
+// Lecture d'une courbe sur la carte SD, par morceaux (voir SdLog::read_next). Garde seulement
+// la tranche en cours : la mémoire utilisée ne dépend pas de la longueur de la période.
+struct HistoryQuery {
+  // Demande
+  const char *key{nullptr};
+  uint32_t start{0};  // heure UTC de la première tranche
+  uint32_t end{0};
+  uint32_t step{0};   // durée d'une tranche (s)
+  // État de la lecture
+  size_t buckets{0};
+  size_t cur{0};      // tranche en cours
+  float sum{0};
+  uint32_t count{0};
+  uint32_t day{0};    // fichier en cours (jours depuis 1970)
+  uint32_t offset{0};  // prochain octet à lire dans ce fichier, 0 = en-tête pas encore lu
+  size_t rec_len{0};
+  size_t index{0};    // position de la courbe dans un enregistrement
+  std::vector<uint8_t> buf;
+};
+
+}  // namespace esphome::chalet_core
+
+#ifdef USE_CHALET_SD
 
 #include "sd_protocol_types.h"  // sdmmc_card_t (ESP-IDF)
 
@@ -45,10 +72,13 @@ class SdLog {
   /// Efface les fichiers plus vieux que retention_days. Boucle principale.
   void cleanup(uint32_t now, uint32_t retention_days);
 
-  /// Moyenne de la courbe `key` par tranches de `step` s entre from et to.
-  /// Écrit dans out les valeurs entières séparées par des virgules ("null" sans donnée).
+  /// Prépare la lecture des moyennes de la courbe q.key par tranches de q.step s, de q.start à q.end.
+  bool begin(HistoryQuery &q);
+  /// Ajoute à out les valeurs suivantes, entières et séparées par des virgules ("null" sans donnée),
+  /// jusqu'à ce que out atteigne environ max_len octets. Retourne false quand tout est lu.
+  /// Le verrou n'est pris que pendant l'appel : la réponse s'envoie sans bloquer la carte.
   /// Appelé depuis le serveur web.
-  bool query(const char *key, uint32_t from, uint32_t to, uint32_t step, std::string &out);
+  bool read_next(HistoryQuery &q, std::string &out, size_t max_len);
 
   /// Plus ancienne date enregistrée (AAAAMMJJ), 0 si aucune.
   uint32_t oldest_day();
@@ -60,6 +90,8 @@ class SdLog {
   bool read_events_tail(size_t max_bytes, std::string &out);
 
  protected:
+  /// Ouvre le fichier du jour q.day à q.offset (lit l'en-tête au besoin). nullptr si inutilisable.
+  static FILE *open_day_(HistoryQuery &q);
   static void day_path(uint32_t t, char *buf, size_t len);
   bool write_record_(uint32_t t, const uint8_t *rec, size_t rec_len, size_t n, const std::string &keys,
                      uint16_t interval_s);
